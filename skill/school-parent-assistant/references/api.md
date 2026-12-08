@@ -33,7 +33,7 @@ Confident answer:
 ```
 
 `generator` is `extractive-rag` (quoted passages) or `ollama:<model>` (written by a
-local model from the passages). `distance` is cosine distance; matches above 0.62
+local model from the passages). `distance` is cosine distance; matches above 0.57
 (`RAG_MAX_DISTANCE`) are ignored.
 
 No confident answer:

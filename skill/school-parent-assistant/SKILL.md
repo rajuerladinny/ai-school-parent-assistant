@@ -58,9 +58,9 @@ and use the same Python each time. Every command prints JSON.
    ```
    Read the JSON:
    - `needs_staff: false`: `answer` is grounded in the passages listed in `sources`. Always show the user the `source`.
-     Without Ollama, `answer` is the best-matching sentence quoted from the documents. If it does not actually
-     answer the question (for example, library hours for a question about school start time), treat it as no
-     answer: say so, and suggest the user check the named source document.
+     Without Ollama, `answer` is the best-matching section quoted from the documents (the first source listed).
+     Give the user the part that answers the question. If the quoted section does not actually answer it,
+     treat it as no answer: say so, and suggest the user check the named source document.
    - `needs_staff: true`: no confident match. Tell the user plainly there is no verified answer and that the question was saved for staff. Do **not** fill the gap with your own knowledge.
 
 5. **Review unanswered questions** to see what documents are missing:
@@ -93,7 +93,7 @@ anywhere else.
 
 ## Better answers (optional)
 
-Without a language model, answers are the best-matching passages quoted from the
+Without a language model, answers are the best-matching section quoted from the
 documents. For short written answers, install Ollama, pull a small model, and set
 these before `start`:
 

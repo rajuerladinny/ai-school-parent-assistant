@@ -14,10 +14,8 @@ _client = None
 _collection = None
 _last_fingerprint = None
 
-def chunk_text(text: str, chunk_size: int = 900, overlap: int = 120) -> list[str]:
-    text = " ".join(text.split())
-    if not text:
-        return []
+def _window(text: str, chunk_size: int, overlap: int) -> list[str]:
+    """Fixed-size character windows with overlap, for text with no usable structure."""
     chunks = []
     start = 0
     while start < len(text):
@@ -29,6 +27,103 @@ def chunk_text(text: str, chunk_size: int = 900, overlap: int = 120) -> list[str
             break
         start = max(start + 1, end - overlap)
     return chunks
+
+
+_HEADING_MD = re.compile(r"^\s{0,3}#{1,6}\s+(.+?)\s*#*\s*$")
+
+
+def _plain_heading(line: str, previous: str) -> bool:
+    """A short title-like line (DOCX/PDF headings), following a finished sentence or nothing."""
+    words = line.split()
+    return (0 < len(words) <= 10 and len(line) <= 80 and line[:1].isupper()
+            and line[-1] not in ".!?:;,)\"'" and (not previous or previous[-1] in ".!?:"))
+
+
+def _sections(text: str) -> list[tuple[str, list[str]]]:
+    """Split text into (heading, paragraphs) using Markdown or title-like heading lines.
+
+    Lines of one paragraph (such as PDF lines wrapped mid-sentence) are joined;
+    blank lines separate paragraphs.
+    """
+    sections = [("", [])]
+    paragraph = []
+
+    def flush():
+        if paragraph:
+            sections[-1][1].append(" ".join(paragraph))
+            paragraph.clear()
+
+    lines = text.splitlines()
+    for index, raw in enumerate(lines):
+        line = " ".join(raw.split())
+        if not line:
+            flush()
+            continue
+        md = _HEADING_MD.match(raw)
+        previous = paragraph[-1] if paragraph else (sections[-1][1][-1] if sections[-1][1] else "")
+        just_titled = sections[-1][0] and not sections[-1][1] and not paragraph
+        if just_titled:
+            # Right after a heading, a title-like line is a sub-heading (a document title
+            # followed by a section heading) only if body text follows it.
+            following = next((" ".join(x.split()) for x in lines[index + 1:] if x.strip()), "")
+            heading_ok = (bool(following) and following[:1].isupper() and following[-1] in ".!?"
+                          and "," not in line and _plain_heading(line, ""))
+        else:
+            heading_ok = _plain_heading(line, previous)
+        if md or heading_ok:
+            flush()
+            sections.append((md.group(1).strip() if md else line, []))
+            continue
+        paragraph.append(line)
+    flush()
+    return [(h, ps) for h, ps in sections if ps]
+
+
+def chunk_text(text: str, chunk_size: int = 900, overlap: int = 120) -> list[str]:
+    """Split a document into retrieval chunks that follow its sections.
+
+    Each chunk holds one section (or part of a long one) and starts with that
+    section's heading as a "## " line, so a chunk is about one topic and its
+    embedding matches questions about that topic. Long paragraphs are split at
+    sentence boundaries; text without structure falls back to overlapping windows.
+    """
+    chunks = []
+    for heading, paragraphs in _sections(text):
+        prefix = f"## {heading}\n" if heading else ""
+        room = max(chunk_size - len(prefix), chunk_size // 2)
+        pieces = []
+        for para in paragraphs:
+            if len(para) <= room:
+                pieces.append(para)
+                continue
+            sentence_buf = ""
+            for sentence in re.split(r"(?<=[.!?])\s+", para):
+                if len(sentence) > room:
+                    if sentence_buf:
+                        pieces.append(sentence_buf)
+                        sentence_buf = ""
+                    pieces.extend(_window(sentence, room, min(overlap, room // 4)))
+                elif len(sentence_buf) + len(sentence) + 1 > room:
+                    pieces.append(sentence_buf)
+                    sentence_buf = sentence
+                else:
+                    sentence_buf = (sentence_buf + " " + sentence).strip()
+            if sentence_buf:
+                pieces.append(sentence_buf)
+        body = ""
+        for piece in pieces:
+            if body and len(body) + len(piece) + 2 > room:
+                chunks.append(prefix + body)
+                body = piece
+            else:
+                body = (body + "\n" + piece).strip()
+        if body:
+            chunks.append(prefix + body)
+    if not chunks:
+        # e.g. a single short line that looked like a heading: never drop content.
+        chunks = _window(" ".join(text.split()), chunk_size, overlap)
+    return chunks
+
 
 class _OnnxEmbedder:
     """all-MiniLM-L6-v2 via ChromaDB's bundled ONNX runtime: same model, no PyTorch.
@@ -148,6 +243,7 @@ def _strip_headings(text: str) -> str:
 
 def _sentences(text: str) -> list[str]:
     """Complete, readable sentences from a passage (no headings, bullets or cut-off fragments)."""
+    text = "\n".join(line for line in text.splitlines() if not _HEADING_MD.match(line))
     prose = re.sub(r"(^|\s)[-*•]\s+", " ", _strip_headings(text))
     sentences = (s.strip() for s in re.split(r"(?<=[.!?])\s+", prose))
     return [s for s in sentences if len(s) >= 20 and re.match(r"[A-Z0-9]", s) and s[-1] in ".!?"]
@@ -181,6 +277,29 @@ def best_sentences(question: str, passages: list[str], limit: int = 2) -> str:
     # Add further sentences only when they are nearly as relevant as the best one.
     chosen = [i for i in ranked[:limit] if i == ranked[0] or (top > 0 and scores[i] >= 0.94 * top)]
     return " ".join(candidates[i] for i in chosen)
+
+
+def extractive_answer(question: str, passages: list[dict], max_chars: int = 700) -> str:
+    """Answer without a language model by quoting the best-matching section.
+
+    Passages are sections of approved documents, closest match first. A short
+    section is quoted whole, so the answer keeps its context (asking when school
+    starts returns the whole "School day" section, not a single sentence picked
+    from another part of the handbook). A long section is cut down to its most
+    relevant sentences, in their original order. Nothing is rewritten or added.
+    """
+    if not passages:
+        return ""
+    top = passages[0]["text"]
+    sentences = _sentences(top)
+    if not sentences:
+        return ""
+    whole = " ".join(sentences)
+    if len(whole) <= max_chars:
+        return whole
+    best = best_sentences(question, [top], limit=3)
+    picked = [s for s in sentences if s in best]
+    return " ".join(picked) or best
 
 
 def search(question: str, limit: int = 4, school_id: int = 1) -> list[dict]:

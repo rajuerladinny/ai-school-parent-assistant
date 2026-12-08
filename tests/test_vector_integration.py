@@ -40,7 +40,7 @@ def test_vector_index_and_source(local_rag):
     ])
     result = local_rag.search("When can I return a library book?")
     assert result and result[0]["source"] == "Library policy"
-    assert result[0]["distance"] <= 0.62
+    assert result[0]["distance"] <= 0.57
 
 def test_reindex_removes_deleted_document(local_rag):
     assert local_rag.rebuild([{"id": "doc-1", "topic": "Library",
