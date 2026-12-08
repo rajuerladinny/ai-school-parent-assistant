@@ -199,8 +199,8 @@ def generate_grounded_answer(question, passages):
         except Exception:
             pass
     # No local generator configured: return retrieved excerpts transparently, not a fabricated AI answer.
-    excerpt=rag.best_sentences(question,[p["text"] for p in passages])
-    return excerpt or "\n\n".join(p["text"] for p in passages[:2]),"extractive-rag"
+    excerpt=rag.extractive_answer(question,passages)
+    return excerpt or passages[0]["text"],"extractive-rag"
 @app.get("/api/health")
 def health():
     return {"status":"ok","vector_search_enabled":rag.enabled(),"local_generator_configured":bool(os.getenv("OLLAMA_BASE_URL")),
@@ -293,7 +293,7 @@ def chat(q:Question,authorization:str|None=Header(None)):
     ensure_current_policy_index()
     results=rag.search(q.question,limit=4,school_id=school_id)
     # Avoid confident answers when semantic matches are weak.
-    relevant=[r for r in results if r.get("distance",1.0)<=float(os.getenv("RAG_MAX_DISTANCE","0.62"))]
+    relevant=[r for r in results if r.get("distance",1.0)<=float(os.getenv("RAG_MAX_DISTANCE","0.57"))]
     if relevant:
         answer, generator=generate_grounded_answer(q.question,relevant)
         return {"answer":answer,"source":", ".join(dict.fromkeys(r["source"] for r in relevant)),

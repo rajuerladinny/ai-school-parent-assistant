@@ -76,7 +76,7 @@ The assistant never guesses. It answers only when it finds a close match in appr
 ```mermaid
 flowchart TB
     A["Parent asks a question<br/>POST /api/chat"] --> B["Search approved content<br/>FAQs, documents, approved policies<br/>for this school only"]
-    B --> C{"Close enough match?<br/>distance at most 0.62"}
+    B --> C{"Close enough match?<br/>distance at most 0.57"}
     C -- Yes --> D["Answer with source<br/>Ollama answer or quoted passage"]
     C -- No --> E["Send to staff queue<br/>saved as an escalation"]
     E --> F["Staff assign and reply<br/>open, assigned, resolved"]
