@@ -44,6 +44,8 @@ class CircularFlow(unittest.TestCase):
         return {"Authorization": "Bearer " + result.json()["access_token"]}
 
     def call(self, method, path, headers, code=200, **kwargs):
+        if path.endswith("/publish") and "If-Match" not in headers:
+            headers = dict(headers, **{"If-Match": self.call("GET", "staff", self.admin)[0]["digest"]})
         res = self.client.request(method, "/api/circulars/" + path, headers=headers, **kwargs)
         self.assertEqual(res.status_code, code, res.text)
         return res.json()
@@ -105,3 +107,47 @@ class CircularFlow(unittest.TestCase):
                              "Keyword suggestions")
         self.assertEqual(self.client.get("/circulars").status_code, 200)
         self.assertIn('/circulars', self.client.get("/").text)
+
+    def test_review_version_and_discard(self):
+        self.call("POST", "drafts", self.teacher, 201, json=self.body)
+        old = self.call("GET", "staff", self.admin)[0]["digest"]
+        admin = {**self.admin, "If-Match": old}
+        another = self.account("outside", "school_admin", 2)
+        updated = dict(self.body, title="New date")
+        self.call("PUT", "drafts/1", {**another, "If-Match": old}, 409, json=updated)
+        self.call("PUT", "drafts/1", admin, json=updated)
+        self.call("POST", "groups", self.admin, json=dict(username="family", section="5A"))
+        self.call("POST", "1/publish", admin, 409)
+        self.call("DELETE", "drafts/1", admin, 409)
+        self.call("PUT", "drafts/1", admin, 409, json=self.body)
+        new = self.call("GET", "staff", self.admin)[0]["digest"]
+        self.call("DELETE", "drafts/1", {**self.teacher, "If-Match": new}, 403)
+        self.call("DELETE", "drafts/1", {**self.admin, "If-Match": new})
+        self.assertFalse(self.call("GET", "staff", self.admin))
+        self.call("POST", "1/publish", {**self.admin, "If-Match": new}, 409)
+        self.call("POST", "drafts", self.teacher, 201, json=updated)
+
+    def test_school_bag_and_opened(self):
+        body = dict(self.body, bag=["Shoes", "Cap"])
+        self.call("POST", "drafts", self.teacher, 422, json=body)
+        body["bring_on"] = "2027-01-16"
+        self.call("POST", "drafts", self.teacher, 422, json=dict(body, bag=["Cap", "cap"]))
+        self.call("POST", "drafts", self.teacher, 201, json=body)
+        self.call("POST", "groups", self.admin, json=dict(username="family", section="5A"))
+        self.call("POST", "groups", self.admin, json=dict(username="second", section="5B"))
+        self.call("POST", "1/publish", self.admin)
+        for user in (self.other, self.account("outsider", "parent", 2)):
+            self.call("PUT", "1/bag", user, 404, json={"packed": [0]})
+            self.call("PUT", "1/opened", user, 404)
+        self.call("PUT", "1/bag", self.parent, 422, json={"packed": [-1]})
+        self.call("PUT", "1/bag", self.parent, json={"packed": [1]})
+        self.call("PUT", "1/opened", self.parent)
+        mine = self.call("GET", "mine", self.parent)[0]
+        self.assertEqual(mine["packed"], [1])
+        self.assertEqual(mine["done"], [])
+        self.assertFalse(mine["acknowledged"])
+        self.assertEqual(self.call("GET", "staff", self.admin)[0]["opened"], 1)
+        self.call("POST", "drafts", self.teacher, 201, json=dict(body, replaces=1, bag=["Hat"]))
+        self.call("POST", "2/publish", self.admin)
+        self.call("PUT", "1/bag", self.parent, 404, json={"packed": [0]})
+        self.assertEqual(self.call("GET", "mine", self.parent)[0]["packed"], [])
