@@ -14,7 +14,17 @@ def sequence_state(connection, table):
 def verify_data(source, restored):
     from scripts.migrate_sqlite_to_postgres import TABLES
     counts = {}
-    for table, columns in TABLES.items():
+    tables = dict(TABLES)
+    for table in ("circular_groups", "circulars", "circular_receipts", "family_reports"):
+        query = "SELECT to_regclass(%s)"
+        if source.execute(query, (table,)).fetchone()[0]:
+            columns = source.execute("SELECT column_name FROM information_schema.columns "
+                                     "WHERE table_schema='public' AND table_name=%s ORDER BY ordinal_position",
+                                     (table,)).fetchall()
+            tables[table] = [col[0] for col in columns]
+        elif restored.execute(query, (table,)).fetchone()[0]:
+            raise RuntimeError("Unexpected family table in restore")
+    for table, columns in tables.items():
         query = f"SELECT {','.join(columns)} FROM {table}"
         original = source.execute(query).fetchall()
         copied = restored.execute(query).fetchall()
