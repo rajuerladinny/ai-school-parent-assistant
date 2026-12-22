@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Uploa
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
-from . import auth, database_config, demo, staff_auth
+from . import family, auth, database_config, demo, staff_auth
 from .circular_extract import extract, review_draft
 
 
@@ -34,6 +34,7 @@ def setup(c):
         notice INTEGER REFERENCES circulars(id), parent INTEGER REFERENCES parent_accounts(id),
         acknowledged INTEGER DEFAULT 0, done TEXT DEFAULT '[]', PRIMARY KEY(notice,parent))""")
 
+    family.setup(c)
     columns = {r[1] for r in c.execute("PRAGMA table_info(circular_receipts)")}
     if "packed" not in columns:
         c.execute("ALTER TABLE circular_receipts ADD COLUMN packed TEXT NOT NULL DEFAULT '[]'")
@@ -62,11 +63,18 @@ class Notice(BaseModel):
     replaces: int | None = Field(default=None, gt=0)
 
 
+    lesson_date: date | None = None
+    lesson: str = Field(default="", max_length=1500)
+    event_date: date | None = None
     bring_on: date | None = None
     bag: list[Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=150)]] = Field(default_factory=list, max_length=30)
 
     @model_validator(mode="after")
     def check_bag(self):
+        if "[Insert verified guidance" in self.source:
+            raise ValueError("Replace the FAQ placeholder before saving.")
+        if bool(self.lesson_date) != bool(self.lesson):
+            raise ValueError("Supply both lesson notes and a lesson date.")
         if bool(self.bag) != bool(self.bring_on):
             raise ValueError("Supply both a school day and a packing list.")
         if len({item.casefold() for item in self.bag}) != len(self.bag):
@@ -94,6 +102,10 @@ def router(db):
     @routes.get("/circulars", include_in_schema=False)
     def page():
         return FileResponse(Path(__file__).with_name("circulars.html"))
+
+    @routes.get("/family.js", include_in_schema=False)
+    def family_script():
+        return FileResponse(Path(__file__).with_name("family.js"), media_type="text/javascript")
 
     @routes.post("/api/circulars/preview")
     def preview(authorization: str | None = Header(None), text: str = Form(""),
@@ -142,6 +154,10 @@ def router(db):
             user = staff_auth.principal(c, authorization)
             school = user["school_id"]
             payload = item.model_dump(mode="json")
+            if not item.lesson:
+                del payload["lesson_date"], payload["lesson"]
+            if not item.event_date:
+                del payload["event_date"]
             if not item.bag:
                 # Keep fingerprints compatible with existing pilot notices.
                 del payload["bag"], payload["bring_on"]
@@ -262,4 +278,5 @@ def router(db):
                       (json.dumps(sorted(set(item.done))), int(item.acknowledge), notice, parent))
             return {"saved": True}
 
+    family.install(routes, db)
     return routes
