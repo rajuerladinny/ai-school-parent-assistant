@@ -108,3 +108,10 @@ def policy_index_database(tmp_path, monkeypatch):
             connection.execute("INSERT INTO documents(school_id,filename,title,content,uploaded_at) VALUES(?,'library.txt','Library','Fictional library book returns',?)",
                                (school_id, datetime.now(timezone.utc).isoformat()))
     return main
+
+
+@pytest.fixture(autouse=True)
+def offline_embeddings(monkeypatch):
+    """Real vector tests inject an isolated collection and deterministic encoder."""
+    monkeypatch.setenv("RAG_AUTO_LOAD", "0")
+    monkeypatch.setenv("ANONYMIZED_TELEMETRY", "False")
