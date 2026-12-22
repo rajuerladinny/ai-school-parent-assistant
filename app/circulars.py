@@ -2,7 +2,7 @@
 import hashlib
 import json
 import os
-from datetime import date
+from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Annotated
 
@@ -14,10 +14,10 @@ from . import family, auth, database_config, demo, staff_auth
 from .circular_extract import extract, review_draft
 
 
-def enabled():
+def enabled(postgres=False):
     return (os.getenv("SCHOOL_CIRCULARS") == "1" and not demo.enabled()
             and os.getenv("SCHOOL_ENV", "development") in ("development", "test")
-            and database_config.backend() == "sqlite")
+            and database_config.backend() == ("postgres" if postgres else "sqlite"))
 
 
 def setup(c):
@@ -91,12 +91,11 @@ class Progress(BaseModel):
     acknowledge: bool = False
 
 
-def guard():
-    if not enabled():
-        raise HTTPException(404)
+def router(db, *, postgres=False):
+    def guard():
+        if not enabled(postgres):
+            raise HTTPException(404)
 
-
-def router(db):
     routes = APIRouter(dependencies=[Depends(guard)], tags=["circulars"])
 
     @routes.get("/circulars", include_in_schema=False)
@@ -109,6 +108,7 @@ def router(db):
 
     @routes.post("/api/circulars/preview")
     def preview(authorization: str | None = Header(None), text: str = Form(""),
+                ocr_language: str = Form("English", pattern="^(English|Hindi|Kannada|Telugu|Tamil)$"),
                 language: str = Form("", pattern="^(Hindi|Kannada|Telugu|Tamil)?$"),
                 file: UploadFile | None = File(None)):
         with db() as c:
@@ -117,7 +117,7 @@ def router(db):
             data = file.file.read(5 * 1024 * 1024 + 1)
             if len(data) > 5 * 1024 * 1024:
                 raise HTTPException(413, "Maximum file size is 5 MB.")
-            text = extract(file.filename, data)
+            text = extract(file.filename, data, ocr_language)
         if not 1 <= len(text.strip()) <= 20000:
             raise HTTPException(422, "Provide 1–20,000 readable characters.")
         return review_draft(text.strip(), language)
@@ -168,7 +168,12 @@ def router(db):
                     (school, item.section, item.replaces)).fetchone():
                 raise HTTPException(409, "Choose a current circular for this section.")
             if notice is not None:
-                changed = c.execute("""UPDATE OR IGNORE circulars SET section=?,digest=?,body=?,replaces=?
+                if item.replaces == notice:
+                    raise HTTPException(409, "A draft cannot replace itself.")
+                if c.execute("""SELECT id FROM circulars WHERE school=? AND section=?
+                             AND digest=? AND id<>?""", (school, item.section, digest, notice)).fetchone():
+                    raise HTTPException(409, "This exact circular already exists.")
+                changed = c.execute("""UPDATE circulars SET section=?,digest=?,body=?,replaces=?
                     WHERE school=? AND id=? AND digest=? AND published IS NULL AND retired=0
                     AND (author=? OR ?='school_admin')""",
                     (item.section, digest, body, item.replaces, school, notice, expected,
@@ -201,7 +206,7 @@ def router(db):
             rows = c.execute("""SELECT n.id,n.body,n.digest,n.published,coalesce(sum(r.opened),0) AS opened,count(r.parent) AS total,
                 coalesce(sum(r.acknowledged),0) AS acknowledged,
                 (SELECT count(*) FROM circular_groups g JOIN parent_accounts p ON p.id=g.parent
-                 WHERE g.school=n.school AND g.section=n.section AND p.school_id=n.school AND p.enabled=1) AS audience
+                 WHERE g.school=n.school AND g.section=n.section AND p.school_id=n.school AND p.enabled=TRUE) AS audience
                 FROM circulars n LEFT JOIN circular_receipts r ON r.notice=n.id
                 WHERE n.school=? AND n.retired=0 AND (?='school_admin' OR n.author=?)
                 GROUP BY n.id ORDER BY n.id DESC""", (user["school_id"], user["role"], user["id"]))
@@ -221,9 +226,11 @@ def router(db):
                     AND id=? AND section=? AND retired=0 AND published IS NOT NULL""",
                     (school, row["replaces"], row["section"])).rowcount:
                 raise HTTPException(409, "The original has already changed.")
-            count = c.execute("""INSERT INTO circular_receipts(notice,parent)
-                SELECT ?,p.id FROM circular_groups g JOIN parent_accounts p ON g.parent=p.id
-                WHERE g.school=? AND p.school_id=? AND g.section=? AND p.enabled=1""",
+            columns = "notice,parent,school,section" if postgres else "notice,parent"
+            values = "?,p.id,g.school,g.section" if postgres else "?,p.id"
+            count = c.execute(f"""INSERT INTO circular_receipts({columns})
+                SELECT {values} FROM circular_groups g JOIN parent_accounts p ON g.parent=p.id
+                WHERE g.school=? AND p.school_id=? AND g.section=? AND p.enabled=TRUE""",
                 (notice, school, school, row["section"])).rowcount
             if not count:
                 raise HTTPException(409, "Assign parents to this section before publishing.")
@@ -237,7 +244,8 @@ def router(db):
                 FROM circular_receipts r JOIN circulars n ON n.id=r.notice
                 WHERE r.parent=? AND n.school=? AND n.published IS NOT NULL AND n.retired=0
                 ORDER BY n.published DESC,n.id DESC""", (user["id"], user["school_id"]))
-            return [json.loads(r["body"]) | {"id": r["id"], "published": r["published"],
+            return [json.loads(r["body"]) | {"id": r["id"], "published": (r["published"].astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+                        if isinstance(r["published"], datetime) else r["published"]),
                     "packed": json.loads(r["packed"]), "opened": bool(r["opened"]),
                     "done": json.loads(r["done"]), "acknowledged": bool(r["acknowledged"])} for r in rows]
 
@@ -273,10 +281,10 @@ def router(db):
             parent, body = current(c, notice, authorization)
             if not set(item.done) <= set(range(len(body["tasks"]))):
                 raise HTTPException(422, "Invalid task.")
-            c.execute("""UPDATE circular_receipts SET done=?,acknowledged=max(acknowledged,?)
+            c.execute("""UPDATE circular_receipts SET done=?,acknowledged=CASE WHEN ?=1 THEN 1 ELSE acknowledged END
                        WHERE notice=? AND parent=?""",
                       (json.dumps(sorted(set(item.done))), int(item.acknowledge), notice, parent))
             return {"saved": True}
 
-    family.install(routes, db)
+    family.install(routes, db, postgres=postgres)
     return routes
