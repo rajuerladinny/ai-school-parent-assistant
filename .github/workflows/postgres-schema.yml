@@ -56,7 +56,12 @@ jobs:
         env:
           TEST_POSTGRES_URL: postgresql://school_test:school_test_only@localhost:5432/school_test
 
-      - name: FastAPI PostgreSQL HTTP integration
-        run: python -m pytest -q tests/test_postgres_fastapi_integration.py tests/test_postgres_family.py
+      - name: FastAPI PostgreSQL HTTP and mobile integration
+        run: |
+          python -m pip install 'playwright>=1.50,<2'
+          export CHROMIUM_PATH="$(command -v google-chrome)"
+          test -x "$CHROMIUM_PATH"
+          export SCHOOL_TEST_MOBILE=1
+          python -m pytest -q tests/test_postgres_fastapi_integration.py tests/test_postgres_family.py
         env:
           TEST_POSTGRES_URL: postgresql://school_test:school_test_only@localhost:5432/school_test
