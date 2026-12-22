@@ -1,24 +1,69 @@
 """Local draft suggestions only. Never infer a date or publish OCR output."""
 import os
+import io
 import re
+import shutil
+import warnings
 import subprocess
 from pathlib import Path
-from tempfile import TemporaryDirectory
+from tempfile import TemporaryDirectory, TemporaryFile
 
 from fastapi import HTTPException
 
 
+LANGUAGES = {"English": "eng", "Hindi": "hin", "Telugu": "tel",
+             "Tamil": "tam", "Kannada": "kan"}
+
+
 def run(*args):
-    try:
-        return subprocess.run(args, check=True, timeout=25, env={**os.environ, "OMP_THREAD_LIMIT": "1"}, stdout=subprocess.PIPE,
-                              stderr=subprocess.DEVNULL).stdout.decode("utf8", "replace")
-    except FileNotFoundError:
+    # Keep server credentials out of document parsers. Constrain each worker on Linux.
+    env = {"PATH": os.defpath, "LANG": "C", "OMP_THREAD_LIMIT": "1"}
+    if os.getenv("TESSDATA_PREFIX"):
+        env["TESSDATA_PREFIX"] = os.environ["TESSDATA_PREFIX"]
+    if not shutil.which(args[0], path=env["PATH"]):
         raise HTTPException(503, "Install Poppler and Tesseract or paste the text.")
+    limiter = shutil.which("prlimit", path=env["PATH"])
+    if limiter:
+        args = (limiter, "--as=805306368", "--cpu=18", "--fsize=33554432", "--", *args)
+    try:
+        with TemporaryFile() as output:
+            subprocess.run(args, check=True, timeout=25, env=env, stdin=subprocess.DEVNULL,
+                           stdout=output, stderr=subprocess.DEVNULL)
+            if output.tell() > 256000:
+                raise HTTPException(422, "Extraction too large. Split the notice.")
+            output.seek(0)
+            return output.read().decode("utf8", "replace")
     except (subprocess.SubprocessError, OSError):
         raise HTTPException(422, "Cannot read file. Try a clearer copy or paste the text.")
 
 
-def extract(filename, data):
+def check_image(data, ext):
+    from PIL import Image
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", Image.DecompressionBombWarning)
+            with Image.open(io.BytesIO(data), formats=["PNG", "JPEG"]) as image:
+                if image.format != ("PNG" if ext == ".png" else "JPEG"):
+                    raise HTTPException(415, "The image type does not match its extension.")
+                if image.width * image.height > 16_000_000 or max(image.size) > 10000:
+                    raise HTTPException(422, "Resize the image to at most 16 megapixels and 10,000 pixels per side.")
+                if getattr(image, "n_frames", 1) != 1:
+                    raise HTTPException(422, "Choose a single still image.")
+                image.verify()
+    except (OSError, ValueError, SyntaxError, Image.DecompressionBombWarning, Image.DecompressionBombError):
+        raise HTTPException(422, "Invalid or oversized image.")
+
+
+def ocr(path, language):
+    code = LANGUAGES.get(language)
+    if not code:
+        raise HTTPException(422, "Unknown OCR language.")
+    if code != "eng" and code not in run("tesseract", "--list-langs").splitlines():
+        raise HTTPException(503, f"Install the {language} OCR pack or paste the text.")
+    return run("tesseract", path, "stdout", "-l", code if code == "eng" else "eng+" + code)
+
+
+def extract(filename, data, language="English"):
     ext = Path(filename).suffix.lower()
     signatures = {".pdf": b"%PDF-", ".jpg": b"\xff\xd8\xff", ".jpeg": b"\xff\xd8\xff",
                   ".png": b"\x89PNG\r\n\x1a\n"}
@@ -28,21 +73,35 @@ def extract(filename, data):
         src = Path(tmp) / ("notice" + ext)
         src.write_bytes(data)
         if ext != ".pdf":
-            return run("tesseract", src, "stdout", "-l", "eng")
+            check_image(data, ext)
+            return ocr(src, language)
         pages = re.search(r"(?m)^Pages:\s+(\d+)", run("pdfinfo", src))
         if not pages or not 1 <= int(pages[1]) <= 5:
             raise HTTPException(422, "Choose a PDF of 1–5 pages.")
+        image_pages = set()
+        for line in run("pdfimages", "-list", src).splitlines():
+            fields = line.split()
+            if len(fields) >= 5 and fields[0].isdigit() and fields[2] == "image":
+                if int(fields[3]) * int(fields[4]) > 16_000_000:
+                    raise HTTPException(422, "PDF contains an oversized image.")
+                image_pages.add(int(fields[0]))
         result = []
         for i in range(1, int(pages[1]) + 1):
             page = ("-f", str(i), "-l", str(i))
             text = run("pdftotext", *page, "-layout", src, "-").strip()
-            if not text:
+            if not text or i in image_pages:
                 stem = Path(tmp) / "page"
                 run("pdftoppm", *page, "-singlefile", "-scale-to", "1900", "-png", src, stem)
-                text = run("tesseract", stem.with_suffix(".png"), "stdout", "-l", "eng")
+                scanned = ocr(stem.with_suffix(".png"), language)
+                known = {" ".join(line.casefold().split()) for line in text.splitlines()}
+                for line in scanned.splitlines():
+                    key = " ".join(line.casefold().split())
+                    if key and key not in known:
+                        text += "\n" + line.strip()
+                        known.add(key)
             if not text.strip():
                 raise HTTPException(422, f"Page {i} was unreadable. Paste the full text.")
-            result.append(text)
+            result.append(text.strip())
         return "\n".join(result)
 
 
