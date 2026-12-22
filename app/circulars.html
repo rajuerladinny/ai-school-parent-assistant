@@ -1,0 +1,110 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>School circulars</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f1f7f8;color:#122449;font:16px/1.5 system-ui}main{max-width:700px;margin:auto;padding:20px}header,.bar{display:flex;justify-content:space-between;align-items:center;gap:8px}a,summary{color:#006c62;font-weight:650;cursor:pointer}
+article,form,details{background:white;padding:20px;border:1px solid #dfe9ec;border-radius:20px;margin:16px 0;overflow-wrap:anywhere}h1,h2,p{margin:0 0 10px;line-height:1.35}h1{letter-spacing:-1px}h2{font-size:21px}small{color:#486179}button,input,select,textarea{font:inherit;border:1px solid #bacbd4;padding:11px;border-radius:11px;width:100%;margin:5px 0 12px;background:white;color:inherit}button{background:#006e64;color:white;font-weight:650;cursor:pointer;border:none}button.alt{background:#e4f5f2;color:#00665c}button:disabled{opacity:.6}header button{width:auto}input[type=checkbox]{width:21px;height:21px;accent-color:#00776a;vertical-align:middle;margin:0 10px 0 0}label{display:block;font-size:15px;font-weight:550}article label{padding:13px 0;border-bottom:1px solid #e2eaee}pre{white-space:pre-wrap;font:inherit}.hero{background:linear-gradient(110deg,#bff5e4,#e7e2ff);padding:22px;border-radius:20px;margin-top:12px}#msg:not(:empty){background:#fff2cd;padding:12px;position:sticky;top:0;z-index:2;border-radius:10px}details form{padding:0;border:0;margin-bottom:0}article details{padding:12px}progress{width:100%;accent-color:#00776a}
+</style><main>
+<header><a href="/">← School assistant</a><button hidden id="logout">Sign out</button></header>
+<div class="hero"><small>DEVELOPMENT PREVIEW · FICTIONAL DATA ONLY</small><h1>School circulars</h1><p id="intro">Read notices, track tasks and remember deadlines.</p></div>
+<p role="status" id="msg"></p>
+<form id="login"><label>Sign in as<select name="kind"><option value="auth">Parent</option><option value="staff-auth">School staff</option></select></label>
+<label>Username<input name="username" required autocomplete="username"></label><label>Password<input name="password" required type="password" autocomplete="current-password"></label>
+<label id="code">School code<input name="school_code" value="demo"></label><button>Sign in</button></form>
+<details hidden id="groups"><summary>Manage class recipients</summary><form id="assign">
+<label>Parent username<input name="username" required></label><label>Class and section<input name="section" required placeholder="5A"></label>
+<label><input type="checkbox" name="remove">Remove access and erase prior receipts for this class</label><button>Update membership</button></form></details>
+<div hidden id="staff"><form id="upload"><h2>New circular</h2><label>PDF or photo · up to 5 MB<input type="file" name="file" accept=".pdf,.jpg,.jpeg,.png"></label><label>Or paste the announcement<textarea name="text" rows="4"></textarea></label><label>Draft translation (optional local AI)<select name="language"><option value="">None</option><option>Kannada</option><option>Telugu</option><option>Hindi</option><option>Tamil</option></select></label><button>Suggest action items</button></form>
+<form hidden id="draft"><h2>Review the draft</h2><small id="hints"></small>
+<label>Class and section<input name="section" placeholder="5A" required></label><label>Title<input name="title" required maxlength="120"></label><label>Full notice for parents<textarea name="source" rows="6" required></textarea></label>
+<label>Tasks · one per line<textarea name="tasks" rows="4"></textarea></label><label>Earliest action deadline<input name="deadline" type="date"></label>
+<label>Optional staff translation<textarea name="translation"></textarea></label><label>Replaces published notice number (optional)<input type="number" min="1" name="replaces"></label>
+<button>Save for admin review</button></form></div>
+<div hidden id="feed"><div class="bar"><h2 id="heading">My notices</h2><div><button id="refresh" class="alt">Refresh</button></div></div><div id="cards"></div></div>
+<script>
+const $=id=>document.getElementById(id),api='/api/circulars'
+let token='',role='',kind=''
+async function request(path,method='GET',body){
+ const headers=token?{Authorization:'Bearer '+token}:{}
+ if(body && !(body instanceof FormData)){headers['Content-Type']='application/json';body=JSON.stringify(body)}
+ const res=await fetch(path,{method,body,headers}),data=await res.json()
+ if(!res.ok)throw Error(typeof data.detail==='string'?data.detail:'Check the fields and try again.')
+ return data
+}
+function action(fn){return async e=>{
+ e.preventDefault()
+ const target=e.submitter||e.currentTarget
+ target.disabled=true;$('msg').textContent='Working…'
+ try{$('msg').textContent=await fn(e)||''}catch(err){$('msg').textContent=err.message}
+ finally{target.disabled=false}
+}}
+const fields=id=>Object.fromEntries(new FormData($(id)))
+$('login').elements.kind.onchange=e=>$('code').hidden=e.target.value!=='auth'
+$('login').onsubmit=action(async()=>{
+ const data=fields('login');kind=data.kind;delete data.kind
+ if(kind!=='auth')delete data.school_code
+ const info=await request('/api/'+kind+'/login','POST',data)
+ token=info.access_token;role=info.role;$('login').reset()
+ $('login').hidden=true;$('logout').hidden=$('feed').hidden=false
+ $('staff').hidden=role==='parent';$('groups').hidden=role!=='school_admin'
+ $('heading').textContent=role==='parent'?'My notices':'Drafts and publications'
+ $('intro').textContent=role==='parent'?'Your school sends notices directly to this inbox.':'Check every suggestion against the original before publishing.'
+ await refresh()
+})
+$('logout').onclick=action(async()=>{try{await request('/api/'+kind+'/logout','POST')}finally{location.reload()}})
+$('assign').onsubmit=action(async()=>{
+ const v=fields('assign');v.remove=!!v.remove
+ if(v.remove&&!confirm('Remove access and delete past receipts?'))return
+ await request(api+'/groups','POST',v);await refresh();return 'Membership updated.'
+})
+$('upload').onsubmit=action(async()=>{
+ const data=await request(api+'/preview','POST',new FormData($('upload')))
+ const f=$('draft');f.reset();f.hidden=false
+ for(const k of ["title","source","tasks","translation"])f.elements[k].value=k==='tasks'?data.tasks.join('\n'):data[k]
+ $('hints').textContent=data.method+" · Verify dates, translation and amounts before saving. "+(fields("upload").language&&!data.translation?"Translation unavailable. Add manually. ":"")+""+[...data.dates,...data.amounts].join(' · ')
+ f.scrollIntoView()
+})
+$('draft').onsubmit=action(async()=>{
+ const v=fields('draft');v.tasks=v.tasks.split('\n').map(t=>t.trim()).filter(Boolean)
+ v.deadline=v.deadline||null;v.replaces=Number(v.replaces)||null
+ await request(api+'/drafts','POST',v);$('draft').hidden=true;$('upload').reset()
+ await refresh();return 'Draft saved. Parents cannot see it yet.'
+})
+function add(parent,tag,text){const n=document.createElement(tag);n.textContent=text;parent.append(n);return n}
+function calendar(n){
+ const day=n.deadline.replaceAll('-',''),stamp=new Date().toISOString().replace(/[-:]/g,'').split('.')[0]+'Z'
+ const title=n.title.replace(/[\r\n,;\\]/g,' ')
+ const lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//School Assistant//EN','BEGIN:VEVENT','UID:circular-'+n.id+'@school.local','DTSTAMP:'+stamp,'DTSTART;VALUE=DATE:'+day,'SUMMARY:'+title,'BEGIN:VALARM','TRIGGER:-P1D','ACTION:DISPLAY','DESCRIPTION:School deadline tomorrow','END:VALARM','END:VEVENT','END:VCALENDAR','']
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([lines.join('\r\n')],{type:'text/calendar'}));a.download='circular-'+n.id+'.ics';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
+}
+async function refresh(){
+ const parent=role==='parent',items=await request(api+(parent?'/mine':'/staff'))
+ const root=$('cards');root.replaceChildren()
+ if(!items.length)add(root,'article','No circulars yet.')
+ for(const n of items){
+ const card=add(root,'article','')
+ add(card,'small','#'+n.id+' · '+n.section+' · '+(n.published?'Published':'Draft')+(n.replaces?' · Updates #'+n.replaces:''))
+ add(card,'h2',n.title)
+ if(n.deadline)add(card,'p','Due '+n.deadline)
+ const full=add(card,'details','');full.open=!parent
+ add(full,'summary','Full circular');add(full,'pre',n.source)
+ if(n.translation)add(full,'pre',n.translation)
+ if(!parent){
+ n.tasks.forEach(t=>add(card,'p','• '+t))
+ if(n.published)add(card,'small',n.acknowledged+' of '+n.total+' acknowledged')
+ else if(role==='school_admin')add(card,'button','Review & publish to '+n.audience+' parents').onclick=action(async()=>{
+ if(!confirm('Confirm the full notice, tasks, deadline and class '+n.section+' are correct?'))return
+ const result=await request(api+'/'+n.id+'/publish','POST');await refresh();return 'Published to '+result.recipients+' parents.'
+ })
+ continue
+ }
+ if(n.tasks.length){const p=add(card,'progress','');p.max=n.tasks.length;p.value=n.done.length}
+ const boxes=n.tasks.map((t,i)=>{const l=add(card,'label',t),b=document.createElement('input');b.type='checkbox';b.checked=n.done.includes(i);l.prepend(b);return b})
+ const save=async acknowledge=>{await request(api+'/'+n.id+'/progress','PUT',{done:boxes.flatMap((b,i)=>b.checked?[i]:[]),acknowledge});await refresh();return 'Saved.'}
+ if(boxes.length)add(card,'button','Save checklist').onclick=action(()=>save(false))
+ if(n.acknowledged)add(card,'p','✓ Acknowledged')
+ else add(card,'button','Acknowledge notice').onclick=action(()=>save(true))
+ if(n.deadline){const b=add(card,'button','Download calendar reminder');b.className='alt';b.onclick=()=>calendar(n)}
+ }
+}
+$('refresh').onclick=action(refresh)
+</script></main></html>
