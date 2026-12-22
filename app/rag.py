@@ -166,6 +166,10 @@ def _load():
         return False
     if _collection is not None:
         return True
+    # Offline test environments can inject a deterministic collection above
+    # without allowing automatic model downloads or opening a shared index.
+    if os.getenv("RAG_AUTO_LOAD", "1") == "0":
+        return False
     try:
         import chromadb
         _model = _embedder()
