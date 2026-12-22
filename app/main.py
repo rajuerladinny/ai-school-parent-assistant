@@ -8,6 +8,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.middleware.httpsredirect import HTTPSRedirectMiddleware
 from pydantic import BaseModel, Field
 from . import circulars
+from .pilot_limits import PreviewLimit
 from . import rag, policies, conflicts, notifications, auth as parent_auth, staff, staff_auth, parent_questions, database_config, school_admin, observability, demo
 
 _last_policy_index_date = None
@@ -358,4 +359,5 @@ app.include_router(staff_auth.router)
 # Bearer-authenticated, tenant-scoped administrative replacement API.
 school_admin.configure(db,rebuild_index,extract_text)
 app.include_router(school_admin.router)
+app.add_middleware(PreviewLimit, db=db, enabled=circulars.enabled)
 app.include_router(circulars.router(db))
