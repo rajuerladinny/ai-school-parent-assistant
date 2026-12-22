@@ -15,14 +15,17 @@ Staff prepare a circular once. An administrator checks the intended class, extra
 | M7 | Exact duplicate prevention and explicit replacement | Detect likely revisions, show changes and preserve history for staff |
 | M8 | Feature flag, API regression tests and mobile Chromium smoke test | Hosted CI, PostgreSQL migrations and isolation tests, privacy review and deployment |
 
-## Subsequent features in order
+## Eight-feature pilot
 
-1. Tomorrow’s bag pilot combines items supplied by staff from circulars, timetables and homework. Next, link to structured timetable and homework sources and consolidate multiple notices.
-2. Daily briefing pilot lists pending tasks through tomorrow and notices awaiting acknowledgement. Next, integrate events and opt-in scheduled delivery.
-3. Missed school recovery groups lessons by absence dates.
-4. Report card analysis links recommendations to assessment data.
-5. Multilingual voice assistant answers from approved sources.
-6. Parent meeting preparation generates reviewable questions.
-7. School communication analytics summarises recurring enquiries.
+| Feature | Working flow at /circulars | Remaining scope |
+|---|---|---|
+| Circular to Action | Upload or paste, review, publish and acknowledge | Release work listed above |
+| Tomorrow’s bag | Combine manually entered timetable, homework and materials per notice and save packed items | Connect official timetable and homework feeds |
+| Daily briefing | Today and tomorrow events, pending tasks, overdue work and acknowledgements | Scheduled push delivery |
+| Missed school recovery | Select dates to build a dated catch-up plan from published lessons and notices | Attendance feed and classwork integrations |
+| Report card analysis | Admin sends subject percentages to a family. Compare terms, show strengths and recommend practice. | Verified student identifiers, correction process and grading policy |
+| Multilingual voice | Local recognition, source matching and read-aloud for supported languages with typed fallback | Device testing, speech pack availability and translation review |
+| Meeting preparation | Editable questions based on the report, date and private follow-up notes | Teacher appointment integration |
+| School communication insights | Admin sees aggregate seven-day escalation topics, delivery and acknowledgement counts and can prepare a FAQ outline | Evaluate topic coverage on fictional multilingual examples |
 
-Use fictional records throughout the pilot. Private parental imports are outside the official publishing workflow.
+All eight flows are pilot implementations. The public demo and production gates remain unchanged. Only use fictional records. Parent uploads are outside the official workflow.
