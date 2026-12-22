@@ -151,3 +151,49 @@ class CircularFlow(unittest.TestCase):
         self.call("POST", "2/publish", self.admin)
         self.call("PUT", "1/bag", self.parent, 404, json={"packed": [0]})
         self.assertEqual(self.call("GET", "mine", self.parent)[0]["packed"], [])
+
+    def test_reports_and_private_meetings(self):
+        another = self.account("eastadmin", "school_admin", 2)
+        group = dict(username="family", section="5A")
+        report = dict(**group, term="Term 1", student="Sample", assessed="2026-08-01",
+                      marks=[dict(subject="Maths", score=72, topic="Fractions"),
+                             dict(subject="English", score=88)])
+        self.call("POST", "reports", self.teacher, 403, json=report)
+        self.call("POST", "reports", self.admin, 409, json=report)
+        self.call("POST", "groups", self.admin, json=group)
+        self.call("POST", "reports", another, 409, json=report)
+        self.call("POST", "reports", self.admin, 409, json=dict(report, section="5B"))
+        self.call("POST", "reports", self.admin, 201, json=report)
+        self.call("POST", "reports", self.admin, 409, json=report)
+        self.call("POST", "reports", self.admin, 422, json=dict(report, marks=report["marks"]*2))
+        self.call("POST", "reports", self.admin, 422,
+                  json=dict(report, marks=[dict(subject="Maths", score=101)]))
+        report.update(term="Term 2", assessed="2026-11-01")
+        report["marks"][0]["score"] = 80
+        self.call("POST", "reports", self.admin, 201, json=report)
+        latest = self.call("GET", "reports", self.parent)[0]
+        self.assertEqual((latest["average"], latest["change"]), (84, 4))
+        self.assertIn("Fractions", latest["practice"])
+        plan = dict(questions=["Which exercises?"], notes="Personal note")
+        self.call("PUT", "reports/2/meeting", self.parent, json=plan)
+        for user in (self.other, self.account("eastparent", "parent", 2)):
+            self.assertEqual(self.call("GET", "reports", user), [])
+            self.call("PUT", "reports/2/meeting", user, 404, json=plan)
+        self.assertEqual(self.call("GET", "reports", self.parent)[0]["meeting"]["notes"], "Personal note")
+        self.call("POST", "groups", self.admin, json=dict(group, remove=True))
+        self.assertEqual(self.call("GET", "reports", self.parent), [])
+
+    def test_inbox_and_lesson_validation(self):
+        self.call("GET", "insights", self.teacher, 403)
+        self.call("GET", "insights", self.parent, 401)
+        self.call("POST", "drafts", self.teacher, 422, json=dict(self.body, lesson="Read chapter 4"))
+        self.call("POST", "drafts", self.teacher, 201, json=dict(
+            self.body, lesson="Read chapter 4", lesson_date="2026-12-18", event_date="2026-12-22"))
+        with main.db() as c:
+            c.executemany("INSERT INTO escalations(school_id,parent_id,question) VALUES(?,?,?)",
+                          [(1, 1, "Private fee question"), (2, 1, "Bus route?"), (1, None, "Uniform?")])
+            c.execute("""INSERT INTO escalations(school_id,parent_id,question,created_at)
+                         VALUES(1,1,'Transport',datetime('now','-8 days'))""")
+        data = self.call("GET", "insights", self.admin)
+        self.assertEqual(data["topics"], {"Fees": 1})
+        self.assertNotIn("Private", str(data))
