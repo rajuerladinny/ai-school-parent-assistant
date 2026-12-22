@@ -29,3 +29,9 @@ Staff prepare a circular once. An administrator checks the intended class, extra
 | School communication insights | Admin sees aggregate seven-day escalation topics, delivery and acknowledgement counts and can prepare a FAQ outline | Evaluate topic coverage on fictional multilingual examples |
 
 All eight flows are pilot implementations. The public demo and production gates remain unchanged. Only use fictional records. Parent uploads are outside the official workflow.
+
+## M9 · Family and staff interface
+
+The pilot now includes illustrated family navigation, clearer report and packing progress, and a redesigned staff workspace. The daily briefing combines events and outstanding tasks from the same circular on the same date. Earlier deadlines, separate notices and separate sections remain distinct. Calendar exports and notification delivery are unchanged.
+
+Next milestone · M10 language and device validation. Test Kannada, Telugu and Hindi OCR against reviewed examples, check draft translations and verify speech recognition and typed fallback on a physical phone.
