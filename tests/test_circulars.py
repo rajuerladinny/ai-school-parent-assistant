@@ -1,0 +1,107 @@
+import os
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from fastapi.testclient import TestClient
+
+from app import main
+
+
+class CircularFlow(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        for context in (patch.object(main, "DB", tmp.name + "/test.db"),
+                        patch.dict(os.environ, SCHOOL_CIRCULARS="1", SCHOOL_ENV="test",
+                                   SCHOOL_ADMIN_KEY="fictional", SCHOOL_DEMO_MODE="0",
+                                   SCHOOL_DATABASE_BACKEND="sqlite")):
+            context.start()
+            self.addCleanup(context.stop)
+        main.setup()
+        self.client = TestClient(main.app)
+        self.addCleanup(self.client.close)
+        with main.db() as c:
+            c.execute("INSERT INTO schools(id,slug,name) VALUES(2,'east','East')")
+        self.admin = self.account("director", "school_admin")
+        self.teacher = self.account("teacher", "staff")
+        self.parent = self.account("family", "parent")
+        self.other = self.account("second", "parent")
+        self.body = dict(title="Sports Day", source="Bring shoes", tasks=["Bring shoes"],
+                         section="5a", deadline="2027-01-15")
+
+    def account(self, name, role, school=1):
+        base = "/api/auth" if role == "parent" else "/api/staff-auth"
+        creds = dict(username=name, password="Fictional#12345")
+        obj = dict(creds, display_name=name, school_id=school)
+        if role != "parent":
+            obj["role"] = role
+        result = self.client.post(base + ("/parents" if role == "parent" else "/accounts"),
+                                  json=obj, headers={"X-Admin-Key": "fictional"})
+        self.assertEqual(result.status_code, 201, result.text)
+        result = self.client.post(base + "/login", json=creds)
+        self.assertEqual(result.status_code, 200, result.text)
+        return {"Authorization": "Bearer " + result.json()["access_token"]}
+
+    def call(self, method, path, headers, code=200, **kwargs):
+        res = self.client.request(method, "/api/circulars/" + path, headers=headers, **kwargs)
+        self.assertEqual(res.status_code, code, res.text)
+        return res.json()
+
+    def test_publication(self):
+        other_admin = self.account("another", "school_admin", 2)
+        group = dict(username="family", section="5A")
+        self.call("POST", "groups", other_admin, 404, json=group)
+        self.call("POST", "groups", self.teacher, 403, json=group)
+        self.call("POST", "drafts", self.parent, 401, json=self.body)
+        self.call("POST", "drafts", self.teacher, 201, json=self.body)
+        self.call("POST", "drafts", self.teacher, 409, json=self.body)
+        self.assertEqual(self.call("GET", "staff", other_admin), [])
+        self.call("POST", "1/publish", self.teacher, 403)
+        self.call("POST", "1/publish", self.admin, 409)
+        self.call("POST", "groups", self.admin, json=group)
+        self.call("POST", "groups", self.admin, json=dict(username="second", section="5B"))
+        self.assertFalse(self.call("GET", "mine", self.parent))
+        self.call("POST", "1/publish", other_admin, 409)
+        self.call("POST", "1/publish", self.admin)
+        self.call("POST", "1/publish", self.admin, 409)
+        self.assertFalse(self.call("GET", "mine", self.other))
+        self.call("PUT", "1/progress", self.other, 404, json={"done": []})
+        self.call("PUT", "1/progress", self.parent, 422, json={"done": [1]})
+        self.call("PUT", "1/progress", self.parent, json={"done": [0], "acknowledge": True})
+        self.assertEqual(self.call("GET", "mine", self.parent)[0]["done"], [0])
+        self.assertEqual(self.call("GET", "staff", self.admin)[0]["acknowledged"], 1)
+        self.call("POST", "drafts", self.admin, 201, json=dict(self.body, replaces=1, title="Updated"))
+        self.call("POST", "2/publish", self.admin)
+        self.assertEqual([n["id"] for n in self.call("GET", "mine", self.parent)], [2])
+        self.call("POST", "groups", self.admin, json=dict(group, remove=True))
+        self.assertFalse(self.call("GET", "mine", self.parent))
+
+    def test_preview(self):
+        data = {"text": "Sports Day\nPay ₹500 by 10 January 2027\nBring shoes"}
+        self.call("POST", "preview", {}, 401, data=data)
+        result = self.call("POST", "preview", self.teacher, data=data)
+        self.assertEqual(result["dates"], ["10 January 2027"])
+        self.assertEqual(result["amounts"], ["₹500"])
+        self.assertEqual(len(result["tasks"]), 2)
+        self.call("POST", "preview", self.teacher, 415, files={"file": ("fake.pdf", b"bad")})
+        self.call("POST", "preview", self.teacher, 413, files={"file": ("big.png", b"x"*5300000)})
+        for settings in [dict(SCHOOL_ENV="production"), dict(SCHOOL_CIRCULARS="0"),
+                         dict(SCHOOL_DATABASE_BACKEND="postgres"), dict(SCHOOL_DEMO_MODE="1")]:
+            with patch.dict(os.environ, **settings):
+                self.call("GET", "staff", self.admin, 404)
+
+    def test_model_review(self):
+        import json
+        with patch.dict(os.environ, SCHOOL_CIRCULAR_OLLAMA="1"), patch("httpx.post") as post:
+            post.return_value.json.return_value = {"response": json.dumps({
+                "tasks": ["Bring shoes", "Pay a made-up fee"], "translation": "जूते लाएँ"})}
+            data = {"language": "Hindi", "text": "Sports Day\nBring shoes"}
+            preview = self.call("POST", "preview", self.teacher, data=data)
+            self.assertEqual(preview["tasks"], ["Bring shoes"])
+            self.assertIn("जूते", preview["translation"])
+            post.return_value.json.return_value = {"response": "invalid"}
+            self.assertEqual(self.call("POST", "preview", self.teacher, data=data)["method"],
+                             "Keyword suggestions")
+        self.assertEqual(self.client.get("/circulars").status_code, 200)
+        self.assertIn('/circulars', self.client.get("/").text)
