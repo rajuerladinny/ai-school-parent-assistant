@@ -1,29 +1,59 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>School circulars</title>
+<title>School assistant</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f1f7f8;color:#122449;font:16px/1.5 system-ui}main{max-width:700px;margin:auto;padding:20px}header,.bar{display:flex;justify-content:space-between;align-items:center;gap:8px}a,summary{color:#006c62;font-weight:650;cursor:pointer}
 article,form,details{background:white;padding:20px;border:1px solid #dfe9ec;border-radius:20px;margin:16px 0;overflow-wrap:anywhere}h1,h2,p{margin:0 0 10px;line-height:1.35}h1{letter-spacing:-1px}h2{font-size:21px}small{color:#486179}button,input,select,textarea{font:inherit;border:1px solid #bacbd4;padding:11px;border-radius:11px;width:100%;margin:5px 0 12px;background:white;color:inherit}button{background:#006e64;color:white;font-weight:650;cursor:pointer;border:none}button.alt{background:#e4f5f2;color:#00665c}button:disabled{opacity:.6}header button{width:auto}input[type=checkbox]{width:21px;height:21px;accent-color:#00776a;vertical-align:middle;margin:0 10px 0 0}label{display:block;font-size:15px;font-weight:550}article label{padding:13px 0;border-bottom:1px solid #e2eaee}pre{white-space:pre-wrap;font:inherit}.hero{background:linear-gradient(110deg,#bff5e4,#e7e2ff);padding:22px;border-radius:20px;margin-top:12px}#msg:not(:empty){background:#fff2cd;padding:12px;position:sticky;top:0;z-index:2;border-radius:10px}details form{padding:0;border:0;margin-bottom:0}article details{padding:12px}progress{width:100%;accent-color:#00776a}
+.tabs{display:flex;gap:7px;flex-wrap:wrap;margin:16px 0}.tabs button{width:auto;flex:1 1 28%;font-size:14px;margin:0;padding:10px 5px;background:#e1ebe9;color:#175453}.tabs button[aria-pressed=true]{background:#006e64;color:white}#reportList .hero{background:linear-gradient(120deg,#e5dcff,#ebf5ff)}.metric{font-size:32px;font-weight:750;letter-spacing:-1px}#insightBox article{background:#f7f4ff}textarea{resize:vertical}#familyHome p{line-height:1.55}#familyHome details article{padding:12px}button:focus-visible,summary:focus-visible{outline:3px solid #734fd5} [hidden]{display:none!important}
 </style><main>
 <header><a href="/">← School assistant</a><button hidden id="logout">Sign out</button></header>
-<div class="hero"><small>DEVELOPMENT PREVIEW · FICTIONAL DATA ONLY</small><h1>School circulars</h1><p id="intro">Read notices, track tasks and remember deadlines.</p></div>
+<div class="hero"><small>DEVELOPMENT PREVIEW · FICTIONAL DATA ONLY</small><h1>School assistant</h1><p id="intro">Read notices, track tasks and remember deadlines.</p></div>
 <p role="status" id="msg"></p>
 <form id="login"><label>Sign in as<select name="kind"><option value="auth">Parent</option><option value="staff-auth">School staff</option></select></label>
 <label>Username<input name="username" required autocomplete="username"></label><label>Password<input name="password" required type="password" autocomplete="current-password"></label>
 <label id="code">School code<input name="school_code" value="demo"></label><button>Sign in</button></form>
+<section hidden id="adminHome">
+<details id="insightBox"><summary>School inbox · last 7 days</summary><div id="metrics"></div></details>
+<details id="reportBox"><summary>Send a report card</summary>
+<form id="marksForm">
+<label>Parent username<input name="username" required></label>
+<label>Class and section<input name="section" required placeholder="5A"></label>
+<label>Student name or unique label<input name="student" required></label>
+<label>Term<input name="term" required placeholder="Term 1"></label>
+<label>Assessment date<input name="assessed" type="date" required></label>
+<label>Subject, percentage, optional practice topic<textarea rows="4" name="marks" required placeholder="English, 92, Poetry&#10;Maths, 74, Fractions"></textarea></label>
+<small>One subject per line. Use whole percentages from 0 to 100. Check the family and marks before publishing.</small>
+<button>Review report</button></form></details></section>
+<section hidden id="familyHome">
+<nav aria-label="Family tools" class="tabs" id="familyTabs">
+<button data-view="home">My day</button><button data-view="catchup">Catch-up</button><button data-view="results">Report card</button>
+<button data-view="meeting">Meeting prep</button><button data-view="voice">Ask by voice</button><button data-view="inbox">Circulars</button></nav>
+<section hidden id="catchup"><form id="absence"><h2>Missed school?</h2><label>First day away<input name="start" type="date" required></label><label>Last day away<input name="end" type="date" required></label><button>Build catch-up plan</button></form><div id="plan"></div></section>
+<section hidden id="results"><h2>Report card</h2><div id="reportList"></div></section>
+<section hidden id="meeting"><h2>Prepare for a meeting</h2><p>Only your family account can read your saved questions and notes.</p><div id="meetings"></div></section>
+<section hidden id="voice"><article><h2>Ask about a circular</h2>
+<label>Language<select id="locale"><option value="en-IN">English</option><option value="te-IN">తెలుగు</option><option value="kn-IN">ಕನ್ನಡ</option><option value="hi-IN">हिन्दी</option><option value="ta-IN">தமிழ்</option></select></label>
+<label>Your question<input id="question" placeholder="When is Sports Day?" maxlength="300"></label>
+<small>On-device voice only. Use typed questions if your browser lacks a local speech engine.</small>
+<button id="listen" class="alt">Tap to speak</button><button id="ask">Find in my circulars</button>
+<div id="answer" aria-live="polite"></div></article></section></section>
 <details hidden id="groups"><summary>Manage class recipients</summary><form id="assign">
 <label>Parent username<input name="username" required></label><label>Class and section<input name="section" required placeholder="5A"></label>
-<label><input type="checkbox" name="remove">Remove access and erase prior receipts for this class</label><button>Update membership</button></form></details>
+<label><input type="checkbox" name="remove">Remove access and erase receipts, reports and meeting notes for this class</label><button>Update membership</button></form></details>
 <div hidden id="staff"><form id="upload"><h2>New circular</h2><label>PDF or photo · up to 5 MB<input type="file" name="file" accept=".pdf,.jpg,.jpeg,.png"></label><label>Or paste the announcement<textarea name="text" rows="4"></textarea></label><label>Draft translation (optional local AI)<select name="language"><option value="">None</option><option>Kannada</option><option>Telugu</option><option>Hindi</option><option>Tamil</option></select></label><button>Suggest action items</button></form>
 <form hidden id="draft"><h2>Review the draft</h2><small id="hints"></small>
 <label>Class and section<input name="section" placeholder="5A" required></label><label>Title<input name="title" required maxlength="120"></label><label>Full notice for parents<textarea name="source" rows="6" required></textarea></label>
 <label>Tasks · one per line<textarea name="tasks" rows="4"></textarea></label><label>Earliest action deadline<input name="deadline" type="date"></label>
+<label>Event date (optional)<input type="date" name="event_date"></label>
+<label>Lesson date (optional)<input type="date" name="lesson_date"></label>
+<label>Lesson notes and practice for absent students<textarea name="lesson" rows="3" maxlength="1500"></textarea></label>
 <label>School day for packing<input type="date" name="bring_on"></label>
 <label>Circular items · one per line<textarea name="bag" rows="3" placeholder="Maths notebook&#10;Science model"></textarea></label>
 <label>Books from the timetable · one per line<textarea name="books" rows="2" placeholder="Maths textbook"></textarea></label>
 <label>Homework to bring · one per line<textarea name="homework" rows="2" placeholder="Completed science worksheet"></textarea></label>
-<label>Optional staff translation<textarea name="translation"></textarea></label><label>Replaces published notice number (optional)<input type="number" min="1" name="replaces"></label>
+<label>Optional translation · first line must be Hindi, Tamil, Telugu or Kannada for voice search<textarea name="translation" placeholder="Telugu&#10;Translated announcement"></textarea></label><label>Replaces published notice number (optional)<input type="number" min="1" name="replaces"></label>
 <button>Save for admin review</button></form></div>
-<div hidden id="feed"><div class="bar"><h2 id="heading">My notices</h2><div><button id="refresh" class="alt">Refresh</button></div></div><div id="brief"></div><div id="bags"></div><div id="cards"></div></div>
+<div hidden id="feed"><div id="inboxBar" class="bar"><h2 id="heading">My notices</h2><div><button id="refresh" class="alt">Refresh</button></div></div><div id="brief"></div><div id="bags"></div><div id="cards"></div></div>
+<script src="/family.js"></script>
 <script>
 const $=id=>document.getElementById(id),api='/api/circulars'
 let token='',role='',kind=''
@@ -53,13 +83,14 @@ $('login').onsubmit=action(async()=>{
  $('login').hidden=true;$('logout').hidden=$('feed').hidden=false
  $('staff').hidden=role==='parent';$('groups').hidden=role!=='school_admin'
  $('heading').textContent=role==='parent'?'My notices':'Drafts and publications'
+ setupFamily()
  $('intro').textContent=role==='parent'?'Your school sends notices directly to this inbox.':'Check every suggestion against the original before publishing.'
  await refresh()
 })
 $('logout').onclick=action(async()=>{try{await request('/api/'+kind+'/logout','POST')}finally{location.reload()}})
 $('assign').onsubmit=action(async()=>{
  const v=fields('assign');v.remove=!!v.remove
- if(v.remove&&!confirm('Remove access and delete past receipts?'))return
+ if(v.remove&&!confirm('Remove access and permanently erase receipts, reports and meeting notes for this class?'))return
  await request(api+'/groups','POST',v);await refresh();return 'Membership updated.'
 })
 $('upload').onsubmit=action(async()=>{
@@ -70,7 +101,11 @@ $('upload').onsubmit=action(async()=>{
  f.scrollIntoView()
 })
 $('draft').onsubmit=action(async()=>{
- const v=fields('draft');v.tasks=v.tasks.split('\n').map(t=>t.trim()).filter(Boolean)
+ const v=fields('draft');
+ if(v.source.includes('[Insert verified guidance'))throw Error('Replace the placeholder with verified guidance first.')
+ v.tasks=v.tasks.split('\n').map(t=>t.trim()).filter(Boolean)
+ v.event_date=v.event_date||null;v.lesson_date=v.lesson_date||null
+ if(Boolean(v.lesson.trim())!==Boolean(v.lesson_date))throw Error('Enter a lesson date and notes together.')
  v.deadline=v.deadline||null;v.replaces=Number(v.replaces)||null
  const packing=new Map()
  for(const [key,prefix] of [['bag',''],['books','Timetable · '],['homework','Homework · ']]){
@@ -98,7 +133,7 @@ function calendar(n){
 function editDraft(n){
  editing=n
  const f=$('draft');f.reset();f.hidden=false
- for(const key of ['title','section','tasks','deadline','source','translation','replaces','bring_on']){
+ for(const key of ['title','section','tasks','deadline','source','translation','replaces','bring_on','lesson','lesson_date','event_date']){
   f.elements[key].value=Array.isArray(n[key])?n[key].join('\n'):n[key]??''
  }
  for(const item of n.bag||[]){
@@ -116,6 +151,9 @@ function showBrief(items){
   const panel=add(brief,'article','')
   add(panel,'h2','Daily briefing')
   add(panel,'small',today+' · School time in India')
+  for(const n of items.filter(n=>[today,tomorrow].includes(n.event_date)).sort((a,b)=>a.event_date.localeCompare(b.event_date))){
+   add(panel,'p',(n.event_date===today?'Today':'Tomorrow')+' · '+n.title+' · '+n.section)
+  }
   const due=items.filter(n=>n.deadline&&n.deadline<=tomorrow&&n.done.length<n.tasks.length)
   if(!due.length)add(panel,'p','No pending checklist items due through tomorrow.')
   for(const n of due.sort((a,b)=>a.deadline.localeCompare(b.deadline))){
@@ -155,6 +193,7 @@ function showBags(items){
 }
 async function refresh(){
  const parent=role==='parent',items=await request(api+(parent?'/mine':'/staff'))
+ await loadFamily(items)
  if(parent)showBags(items)
  const root=$('cards');root.replaceChildren()
  if(!items.length)add(root,'article','No circulars yet.')
@@ -163,6 +202,8 @@ async function refresh(){
  add(card,'small','#'+n.id+' · '+n.section+' · '+(n.published?'Published':'Draft')+(n.replaces?' · Updates #'+n.replaces:''))
  add(card,'h2',n.title)
  if(n.deadline)add(card,'p','Due '+n.deadline)
+ if(n.event_date)add(card,'p','Event · '+n.event_date)
+ if(n.lesson_date){add(card,'small','Lesson · '+n.lesson_date);add(card,'pre',n.lesson)}
  const full=add(card,'details','');full.open=!parent
  add(full,'summary','Full circular');add(full,'pre',n.source)
  if(n.translation)add(full,'pre',n.translation)
