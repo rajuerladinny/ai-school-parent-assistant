@@ -39,9 +39,22 @@ def check(url):
                 page.fill("#assign [name=section]", "5A")
                 page.click("#assign button")
                 page.wait_for_selector("text=Membership updated.")
+                page.click("#insightBox summary")
+                page.wait_for_selector("text=0 parent escalations")
+                page.click("#reportBox summary")
+                for field, value in dict(username="family", section="5A", student="Aanya",
+                                         term="Term 1", assessed="2026-12-01",
+                                         marks="Maths, 76, Fractions\nEnglish, 92, Poetry").items():
+                    page.fill(f"#marksForm [name={field}]", value)
+                page.click("#marksForm button")
+                page.wait_for_selector("text=Report card sent.")
                 page.fill("[name=text]", "Sports Day\nBring shoes\nPay INR 500 by 15 January 2027")
                 page.click("#upload button")
                 page.fill("#draft [name=section]", "5A")
+                page.fill("[name=event_date]", tomorrow)
+                page.fill("[name=lesson_date]", "2026-12-01")
+                page.fill("[name=lesson]", "Read chapter four")
+                page.fill("[name=translation]", "Hindi\nखेल दिवस कल है")
                 page.fill("[name=deadline]", tomorrow)
                 page.fill("[name=bring_on]", tomorrow)
                 page.fill("[name=bag]", "Sports shoes\nWater bottle")
@@ -73,6 +86,26 @@ def check(url):
                 with page.expect_download() as download:
                     page.click("text=Download calendar")
                 assert tomorrow.replace("-", "") in download.value.path().read_text()
+                page.click("[data-view=catchup]")
+                page.fill("[name=start]", "2026-12-01")
+                page.fill("[name=end]", "2026-12-02")
+                page.click("#absence button")
+                page.wait_for_selector("#plan >> text=Read chapter four")
+                page.click("[data-view=results]")
+                page.wait_for_selector("text=84% overall")
+                page.click("[data-view=meeting]")
+                page.fill("#meetings textarea:last-of-type >> nth=1", "Follow up on fractions")
+                page.click("#meetings button")
+                page.wait_for_selector("text=Meeting plan saved.")
+                page.click("[data-view=voice]")
+                page.fill("#question", "When is Sports Day?")
+                page.click("#ask")
+                page.wait_for_selector("#answer >> text=" + tomorrow)
+                page.select_option("#locale", "hi-IN")
+                page.fill("#question", "खेल दिवस कब है")
+                page.click("#ask")
+                page.wait_for_selector("#answer >> text=खेल दिवस कल है")
+                page.click("[data-view=home]")
             assert page.evaluate("document.body.scrollWidth<=390")
         assert not errors, errors
         browser.close()
@@ -82,7 +115,7 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as tmp, socket.socket() as sock:
         os.environ.update(SCHOOL_DB=tmp + "/test.db", SCHOOL_CIRCULARS="1", SCHOOL_ADMIN_KEY="fictional",
                           SCHOOL_ENV="test", SCHOOL_DEMO_MODE="0", SCHOOL_DATABASE_BACKEND="sqlite",
-                          SCHOOL_CIRCULAR_OLLAMA="0")
+                          SCHOOL_CIRCULAR_OLLAMA="0", RAG_AUTO_LOAD="0")
         sock.bind(("127.0.0.1", 0))
         server = uvicorn.Server(uvicorn.Config("app.main:app", log_level="error"))
         thread = threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)
