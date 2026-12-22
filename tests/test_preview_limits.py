@@ -1,20 +1,26 @@
 import asyncio
-from io import BytesIO
+import struct
+import zlib
 from unittest.mock import patch
 
 from fastapi import HTTPException
-from PIL import Image
 import pytest
 
 from app.circular_extract import check_image, extract, ocr, run
 from app.pilot_limits import PreviewLimit
 
 
+def png(width):
+    def chunk(name, body):
+        return struct.pack(">I", len(body)) + name + body + struct.pack(">I", zlib.crc32(name+body))
+    header = struct.pack(">IIBBBBB", width, 1, 8, 0, 0, 0, 0)
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) +
+            chunk(b"IDAT", zlib.compress(bytes(width+1))) + chunk(b"IEND", b""))
+
+
 def test_oversized_or_corrupt_image_never_runs_ocr():
-    image = BytesIO()
-    Image.new("L", (10001, 4)).save(image, "PNG")
     with patch("app.circular_extract.ocr") as invoke:
-        for data in [image.getvalue(), b"\x89PNG\r\n\x1a\nbroken"]:
+        for data in [png(10001), png(10)[:-1], b"\x89PNG\r\n\x1a\nbroken"]:
             with pytest.raises(HTTPException) as error:
                 extract("sample.png", data)
             assert error.value.status_code == 422
@@ -22,9 +28,13 @@ def test_oversized_or_corrupt_image_never_runs_ocr():
 
 
 def test_image_integrity_and_missing_language_pack():
-    data = BytesIO()
-    Image.new("RGB", (100, 100)).save(data, "JPEG")
-    check_image(data.getvalue(), ".jpeg")
+    check_image(png(100), ".png")
+    # Single component frame and scan headers, without decoding pixel data.
+    header = bytes.fromhex("ffd8 ffc0 000b 08 0064 0064 01 01 11 00 ffda 0008 01 01 00 00 3f 00 01 ffd9")
+    check_image(header, ".jpeg")
+    for invalid in (header[:-2], header.replace(b"\x00\x64", b"\xff\xff"), b"\xff\xd8\xff\xff"):
+        with pytest.raises(HTTPException):
+            check_image(invalid, ".jpg")
     with patch("app.circular_extract.run", return_value="eng\n"):
         with pytest.raises(HTTPException) as error:
             ocr("sample.jpg", "Kannada")
