@@ -17,14 +17,20 @@ article,form,details{background:white;padding:20px;border:1px solid #dfe9ec;bord
 <form hidden id="draft"><h2>Review the draft</h2><small id="hints"></small>
 <label>Class and section<input name="section" placeholder="5A" required></label><label>Title<input name="title" required maxlength="120"></label><label>Full notice for parents<textarea name="source" rows="6" required></textarea></label>
 <label>Tasks · one per line<textarea name="tasks" rows="4"></textarea></label><label>Earliest action deadline<input name="deadline" type="date"></label>
+<label>School day for packing<input type="date" name="bring_on"></label>
+<label>Circular items · one per line<textarea name="bag" rows="3" placeholder="Maths notebook&#10;Science model"></textarea></label>
+<label>Books from the timetable · one per line<textarea name="books" rows="2" placeholder="Maths textbook"></textarea></label>
+<label>Homework to bring · one per line<textarea name="homework" rows="2" placeholder="Completed science worksheet"></textarea></label>
 <label>Optional staff translation<textarea name="translation"></textarea></label><label>Replaces published notice number (optional)<input type="number" min="1" name="replaces"></label>
 <button>Save for admin review</button></form></div>
-<div hidden id="feed"><div class="bar"><h2 id="heading">My notices</h2><div><button id="refresh" class="alt">Refresh</button></div></div><div id="cards"></div></div>
+<div hidden id="feed"><div class="bar"><h2 id="heading">My notices</h2><div><button id="refresh" class="alt">Refresh</button></div></div><div id="brief"></div><div id="bags"></div><div id="cards"></div></div>
 <script>
 const $=id=>document.getElementById(id),api='/api/circulars'
 let token='',role='',kind=''
-async function request(path,method='GET',body){
+let editing=null
+async function request(path,method='GET',body,digest){
  const headers=token?{Authorization:'Bearer '+token}:{}
+ if(digest)headers["If-Match"]=digest
  if(body && !(body instanceof FormData)){headers['Content-Type']='application/json';body=JSON.stringify(body)}
  const res=await fetch(path,{method,body,headers}),data=await res.json()
  if(!res.ok)throw Error(typeof data.detail==='string'?data.detail:'Check the fields and try again.')
@@ -58,7 +64,7 @@ $('assign').onsubmit=action(async()=>{
 })
 $('upload').onsubmit=action(async()=>{
  const data=await request(api+'/preview','POST',new FormData($('upload')))
- const f=$('draft');f.reset();f.hidden=false
+ editing=null;const f=$('draft');f.reset();f.hidden=false
  for(const k of ["title","source","tasks","translation"])f.elements[k].value=k==='tasks'?data.tasks.join('\n'):data[k]
  $('hints').textContent=data.method+" · Verify dates, translation and amounts before saving. "+(fields("upload").language&&!data.translation?"Translation unavailable. Add manually. ":"")+""+[...data.dates,...data.amounts].join(' · ')
  f.scrollIntoView()
@@ -66,7 +72,20 @@ $('upload').onsubmit=action(async()=>{
 $('draft').onsubmit=action(async()=>{
  const v=fields('draft');v.tasks=v.tasks.split('\n').map(t=>t.trim()).filter(Boolean)
  v.deadline=v.deadline||null;v.replaces=Number(v.replaces)||null
- await request(api+'/drafts','POST',v);$('draft').hidden=true;$('upload').reset()
+ const packing=new Map()
+ for(const [key,prefix] of [['bag',''],['books','Timetable · '],['homework','Homework · ']]){
+  for(const item of v[key].split('\n').map(t=>t.trim()).filter(Boolean)){
+   const id=item.toLowerCase()
+   if(!packing.has(id))packing.set(id,prefix+item)
+  }
+ }
+ v.bag=[...packing.values()]
+ delete v.books;delete v.homework
+ v.bring_on=v.bring_on||null
+ if(Boolean(v.bag.length)!==Boolean(v.bring_on))throw Error('Enter both a school day and items to bring.')
+ if(editing)await request(api+'/drafts/'+editing.id,'PUT',v,editing.digest)
+ else await request(api+'/drafts','POST',v)
+ editing=null;$('draft').hidden=true;$('upload').reset()
  await refresh();return 'Draft saved. Parents cannot see it yet.'
 })
 function add(parent,tag,text){const n=document.createElement(tag);n.textContent=text;parent.append(n);return n}
@@ -76,8 +95,67 @@ function calendar(n){
  const lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//School Assistant//EN','BEGIN:VEVENT','UID:circular-'+n.id+'@school.local','DTSTAMP:'+stamp,'DTSTART;VALUE=DATE:'+day,'SUMMARY:'+title,'BEGIN:VALARM','TRIGGER:-P1D','ACTION:DISPLAY','DESCRIPTION:School deadline tomorrow','END:VALARM','END:VEVENT','END:VCALENDAR','']
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([lines.join('\r\n')],{type:'text/calendar'}));a.download='circular-'+n.id+'.ics';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
 }
+function editDraft(n){
+ editing=n
+ const f=$('draft');f.reset();f.hidden=false
+ for(const key of ['title','section','tasks','deadline','source','translation','replaces','bring_on']){
+  f.elements[key].value=Array.isArray(n[key])?n[key].join('\n'):n[key]??''
+ }
+ for(const item of n.bag||[]){
+  const key=item.startsWith('Timetable · ')?'books':item.startsWith('Homework · ')?'homework':'bag'
+  f.elements[key].value+=item.replace(/^(Timetable|Homework) · /,'')+'\n'
+ }
+ $('hints').textContent='Editing draft #'+n.id+'. Verify all changes before saving.'
+ f.scrollIntoView()
+}
+function showBrief(items){
+ const india=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'})
+ const today=india.format(new Date()),tomorrow=india.format(new Date(Date.now()+86400000))
+ const brief=$('brief');brief.replaceChildren()
+ if(items.length){
+  const panel=add(brief,'article','')
+  add(panel,'h2','Daily briefing')
+  add(panel,'small',today+' · School time in India')
+  const due=items.filter(n=>n.deadline&&n.deadline<=tomorrow&&n.done.length<n.tasks.length)
+  if(!due.length)add(panel,'p','No pending checklist items due through tomorrow.')
+  for(const n of due.sort((a,b)=>a.deadline.localeCompare(b.deadline))){
+   const when=n.deadline<today?'Overdue':n.deadline===today?'Today':'Tomorrow'
+   add(panel,'p',when+' · '+n.section+' · '+n.title)
+   n.tasks.forEach((task,i)=>{if(!n.done.includes(i))add(panel,'div','• '+task)})
+  }
+  add(panel,'small',items.filter(n=>!n.acknowledged).length+' awaiting acknowledgement')
+ }
+}
+function showBags(items){
+ const root=$('bags');root.replaceChildren()
+ const india=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'})
+ const today=india.format(new Date()),tomorrow=india.format(new Date(Date.now()+86400000))
+ showBrief(items)
+ const upcoming=items.filter(n=>n.bag?.length&&n.bring_on>=today).sort((a,b)=>a.bring_on.localeCompare(b.bring_on))
+ for(const n of upcoming){
+  const box=add(root,'article','')
+  const banner=add(box,'div','');banner.className='hero'
+  add(banner,'small',n.section+' · '+n.bring_on+' · '+n.title)
+  add(banner,'h2',n.bring_on===tomorrow?'Tomorrow’s bag':n.bring_on===today?'Today’s bag':'Upcoming packing list')
+  const status=add(banner,'div',''),bar=add(banner,'progress','');bar.max=n.bag.length
+  const boxes=n.bag.map((t,i)=>{
+   const label=add(box,'label',t),b=document.createElement('input')
+   b.type='checkbox';b.checked=n.packed.includes(i);label.prepend(b);b.onchange=update;return b
+  })
+  function update(){
+   bar.value=boxes.filter(b=>b.checked).length
+   status.textContent=bar.value+' of '+bar.max+' packed'
+  }
+  update()
+  add(box,'button','Save packing list').onclick=action(async()=>{
+   await request(api+'/'+n.id+'/bag','PUT',{packed:boxes.flatMap((b,i)=>b.checked?[i]:[])})
+   return 'Packing list saved.'
+  })
+ }
+}
 async function refresh(){
  const parent=role==='parent',items=await request(api+(parent?'/mine':'/staff'))
+ if(parent)showBags(items)
  const root=$('cards');root.replaceChildren()
  if(!items.length)add(root,'article','No circulars yet.')
  for(const n of items){
@@ -88,21 +166,43 @@ async function refresh(){
  const full=add(card,'details','');full.open=!parent
  add(full,'summary','Full circular');add(full,'pre',n.source)
  if(n.translation)add(full,'pre',n.translation)
+ if(parent&&!n.opened)full.ontoggle=async()=>{
+  if(!full.open||n.opened)return
+  try{await request(api+'/'+n.id+'/opened','PUT');n.opened=true}
+  catch(err){$('msg').textContent=err.message}
+ }
  if(!parent){
+ if(n.bag?.length)add(card,'p','Bring on '+n.bring_on+' · '+n.bag.join(', '))
  n.tasks.forEach(t=>add(card,'p','• '+t))
- if(n.published)add(card,'small',n.acknowledged+' of '+n.total+' acknowledged')
- else if(role==='school_admin')add(card,'button','Review & publish to '+n.audience+' parents').onclick=action(async()=>{
- if(!confirm('Confirm the full notice, tasks, deadline and class '+n.section+' are correct?'))return
- const result=await request(api+'/'+n.id+'/publish','POST');await refresh();return 'Published to '+result.recipients+' parents.'
+ if(!n.published)add(card,'button','Edit draft').onclick=()=>editDraft(n)
+ if(n.published)add(card,'small',n.opened+' opened · '+n.acknowledged+' of '+n.total+' acknowledged')
+ else if(role==='school_admin'){
+ add(card,'button','Discard draft').onclick=action(async()=>{
+  if(!confirm('Discard this unpublished draft?'))return
+  await request(api+'/drafts/'+n.id,'DELETE',null,n.digest);await refresh();return 'Draft discarded.'
  })
+ add(card,'button','Review & publish to '+n.audience+' parents').onclick=action(async()=>{
+ if(!confirm('Confirm the full notice, tasks, deadline and class '+n.section+' are correct?'))return
+ const result=await request(api+'/'+n.id+'/publish','POST',null,n.digest);await refresh();return 'Published to '+result.recipients+' parents.'
+ })
+ }
  continue
  }
  if(n.tasks.length){const p=add(card,'progress','');p.max=n.tasks.length;p.value=n.done.length}
  const boxes=n.tasks.map((t,i)=>{const l=add(card,'label',t),b=document.createElement('input');b.type='checkbox';b.checked=n.done.includes(i);l.prepend(b);return b})
- const save=async acknowledge=>{await request(api+'/'+n.id+'/progress','PUT',{done:boxes.flatMap((b,i)=>b.checked?[i]:[]),acknowledge});await refresh();return 'Saved.'}
+ const save=async acknowledge=>{
+  const done=boxes.flatMap((b,i)=>b.checked?[i]:[])
+  await request(api+'/'+n.id+'/progress','PUT',{done,acknowledge})
+  n.done=done;n.acknowledged=n.acknowledged||acknowledge
+  if(boxes.length)card.querySelector('progress').value=done.length
+  if(acknowledge)ackButton.replaceWith(document.createTextNode('✓ Acknowledged'))
+  showBrief(items)
+  return 'Saved.'
+ }
+ let ackButton
  if(boxes.length)add(card,'button','Save checklist').onclick=action(()=>save(false))
  if(n.acknowledged)add(card,'p','✓ Acknowledged')
- else add(card,'button','Acknowledge notice').onclick=action(()=>save(true))
+ else {ackButton=add(card,'button','Acknowledge notice');ackButton.onclick=action(()=>save(true))}
  if(n.deadline){const b=add(card,'button','Download calendar reminder');b.className='alt';b.onclick=()=>calendar(n)}
  }
 }
