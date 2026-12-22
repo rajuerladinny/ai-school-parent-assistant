@@ -12,8 +12,15 @@ Development only. The new page uses the existing FastAPI and HTML stack. It is d
 6. As administrator, verify the draft and recipient count, then publish. To correct a published circular create a new draft with the same section and the previous notice number. Publication retires the previous notice and starts fresh receipts.
 7. Sign in as the 5A parent, refresh the inbox, save tasks, acknowledge and import the calendar download. Check that 5B sees nothing. The calendar app controls alarms. Refresh the staff view to see acknowledgement totals.
 
+## Review, packing and daily briefing
+
+- Add a school day and optional books, homework or other materials. Staff enter the timetable and homework items manually. The UI deduplicates exact case-insensitive matches within a notice. Families get a dated packing list per notice. The briefing groups overdue, today and tomorrow items using Asia/Kolkata time and the notice deadline.
+- Edit a saved draft as its author or a school administrator. Only an administrator can discard or publish. For API writes to an existing draft, send the digest returned by GET /api/circulars/staff as the If-Match header. A stale digest blocks the change. Refresh and review again.
+- Opening the full notice, acknowledgement, packing and task progress are independent. Replacement notices get fresh receipts. Existing pilot SQLite files gain opened and packed fields on startup. Production and PostgreSQL circulars remain disabled.
+
 ## Verification
 
-Run python -m unittest discover -s tests -p test_circulars.py. Three tests passed locally covering permissions, school and section boundaries, preview and file rejection, publication rollback, checklist and acknowledgement, duplicate and replacement handling, access removal, release guards and mocked model responses. Local generated English samples passed for PNG, JPEG, scanned PDF and text PDF. JavaScript syntax checked with Node.
-
-Pending checks include live Ollama, translation quality, calendar client behaviour, mobile browser interaction and the full repository suite. The local Chromium launcher lacked its browser binary. See PRODUCT_ROADMAP.md for remaining release work.
+- Run python -m unittest discover -s tests -p test_circulars.py for five targeted API tests. The model test uses mocked responses. English extraction was checked with generated PNG, JPEG, scanned PDF and text PDF samples.
+- For the mobile smoke test install Playwright and Chromium, then run python -m scripts.smoke_circulars. CHROMIUM_PATH can point to a local executable. A 390 px Chromium walkthrough passed including staff editing, publication, dated packing, saved progress, briefing, acknowledgement and calendar download.
+- Combined offline run passed 243 tests with no skips using disposable PostgreSQL 16, SQLite and Chroma with deterministic embeddings. A subsequent focused run passed all three retrieval gate tests including a newly added offline regression. Set RAG_AUTO_LOAD=0 to prevent automatic embedding downloads in a fresh process. No production database settings changed. PostgreSQL checks cover existing database features, not PostgreSQL circulars.
+- GitHub workflows are manual. Record hosted results separately. Remaining checks include live Ollama, native translation review, calendar import behaviour, upload hardening and production readiness.
