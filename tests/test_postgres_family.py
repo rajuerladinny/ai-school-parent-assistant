@@ -94,3 +94,39 @@ def test_family_pilot(postgres_empty_database, postgres_runtime_login, monkeypat
             assert not call('GET','reports',family) and not call('GET','mine',family)
             monkeypatch.setenv('SCHOOL_ENV','production')
             assert client.get('/circulars').status_code == 404
+
+
+def test_family_mobile_when_requested(postgres_empty_database, postgres_runtime_login, monkeypatch):
+    """Run only against a fresh disposable database, never a configured school."""
+    import os
+    import socket
+    import threading
+    import time
+
+    if os.getenv("SCHOOL_TEST_MOBILE") != "1":
+        pytest.skip("Set SCHOOL_TEST_MOBILE=1 with Playwright and Chromium installed")
+    import uvicorn
+    from scripts.smoke_circulars import walk
+
+    migrate(postgres_empty_database)
+    seed(postgres_empty_database)
+    monkeypatch.setenv("SCHOOL_ENV", "test")
+    monkeypatch.setenv("SCHOOL_CIRCULARS", "1")
+    monkeypatch.setenv("SCHOOL_CIRCULAR_OLLAMA", "0")
+    monkeypatch.setenv("SCHOOL_DATABASE_BACKEND", "postgres")
+    with postgres_runtime_login(postgres_empty_database, family_only=True) as runtime, socket.socket() as sock:
+        monkeypatch.setenv("SCHOOL_POSTGRES_DSN", runtime)
+        sock.bind(("127.0.0.1", 0))
+        server = uvicorn.Server(uvicorn.Config(postgres_pilot.app, log_level="error"))
+        thread = threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)
+        thread.start()
+        try:
+            for _ in range(100):
+                if server.started:
+                    break
+                time.sleep(0.1)
+            assert server.started
+            walk("http://127.0.0.1:" + str(sock.getsockname()[1]))
+        finally:
+            server.should_exit = True
+            thread.join(timeout=8)
