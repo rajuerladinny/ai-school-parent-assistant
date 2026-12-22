@@ -1,0 +1,51 @@
+# Circular to Action pilot · 22 December 2026
+
+Development only. The new page uses the existing FastAPI and HTML stack. Disabled by default and unavailable in production or public demo mode. PostgreSQL uses a separate local pilot entry point. No existing school documents are imported.
+
+## Local walkthrough
+
+1. Use a fresh SQLite development database with fictional accounts and the existing setup described in README.md. Install Poppler utilities and Tesseract with English language data for file extraction. Paste works without either dependency.
+2. Set SCHOOL_CIRCULARS=1 before startup. Optionally enable SCHOOL_CIRCULAR_OLLAMA=1 with a local Ollama model at 127.0.0.1 port 11434. OLLAMA_MODEL defaults to llama3.2:3b. Without the model the app uses keyword matching and manual translation.
+3. Start with python -m uvicorn app.main:app and visit /circulars. Use the existing individual school_admin, staff and parent accounts. The shared key cannot publish. Development bootstrap endpoints are POST /api/staff-auth/accounts and POST /api/auth/parents.
+4. As school admin, assign a fictional parent username to 5A. Keep another in 5B. Add each intended section separately. Membership changes apply to future publications. Removal permanently deletes the class receipts, associated reports and saved meeting plans in this pilot.
+5. As staff, paste “Sports Day” followed by separate lines “Bring shoes” and “Pay INR 500 by 15 January 2027”. Check the suggested fields, set section 5A and select the deadline. Save for admin review. Uploads accept up to 5 MB and PDFs up to five pages. Original files are discarded. Verify the full text against the original.
+6. As administrator, verify the draft and recipient count, then publish. To correct a published circular create a new draft with the same section and the previous notice number. Publication retires the previous notice and starts fresh receipts.
+7. Sign in as the 5A parent, refresh the inbox, save tasks, acknowledge and import the calendar download. Check that 5B sees nothing. The calendar app controls alarms. Refresh the staff view to see acknowledgement totals.
+
+## Review, packing and daily briefing
+
+- Add a school day and optional books, homework or other materials. Staff enter the timetable and homework items manually. The UI deduplicates exact case-insensitive matches within a notice. Families get a dated packing list per notice. The briefing groups overdue, today and tomorrow items using Asia/Kolkata time and the notice deadline.
+- Edit a saved draft as its author or a school administrator. Only an administrator can discard or publish. For API writes to an existing draft, send the digest returned by GET /api/circulars/staff as the If-Match header. A stale digest blocks the change. Refresh and review again.
+- Opening the full notice, acknowledgement, packing and task progress are independent. Replacement notices get fresh receipts. Existing pilot SQLite files gain opened and packed fields on startup. The normal application still refuses PostgreSQL startup.
+
+## Family and school walkthrough
+
+- Sign in as an administrator. Assign a fictional parent to a section before sending results. In Send a report card enter the same fictional student label consistently across terms. Use one subject per line, e.g. Maths, 76, Fractions. Confirm the recipient before sending. Each term is unique per parent, student label and section.
+- The Report card tab calculates an unweighted average. The change is shown only when both subject sets match. Practice suggestions use the lowest-scoring subject and the staff-supplied topic. Meeting prep provides editable questions and notes per report. This does not create a teacher appointment.
+- Give notices an event date or add a lesson date and notes for catch-up. My day uses India time. Catch-up groups by lesson date, falling back to the publication date when absent. Parent-selected dates do not update attendance.
+- Ask by voice searches only notices delivered to the account, including supplied translations. Start each translation with its language name on a separate line. English, Kannada, Telugu, Tamil and Hindi are supported. Use typed questions if on-device recognition is unavailable. The audio controls require a compatible local language pack and user interaction. No audio is uploaded by the application.
+- In School inbox, only an administrator sees the previous seven days of authenticated parent escalation totals by keyword topic. Counts exclude public questions and retired notice deliveries. Replace the FAQ outline with verified guidance for review.
+- Report analysis, briefing, catch-up, question suggestions and topic grouping use deterministic rules. Optional local Ollama is confined to circular extraction and translation. No model is required for normal pilot use.
+
+## Verification
+
+- Run python -m unittest discover -s tests -p test_circulars.py for seven tests of scoped access, approval and family features. The model check uses simulated responses.
+- Install Playwright and Chromium, then run python -m scripts.smoke_circulars. Set CHROMIUM_PATH for a local executable. The 390 px test covers all eight tools including Hindi text search, a calendar download, meeting edits and packing progress.
+- Use TEST_POSTGRES_URL only with a disposable local PostgreSQL instance. The PostgreSQL family tests run the separate pilot application with a restricted login. Offline tests use deterministic Chroma embeddings and disable automatic model loading.
+- Live speech recognition and output, live Ollama quality and production deployment remain unverified. GitHub Actions results are tracked separately from local results.
+- 22 December 2026. Combined offline run passed 246 tests with no skips and three deprecation warnings. The expanded Chromium smoke test passed separately.
+
+## PostgreSQL and document-processing milestone
+
+The development-only server exposes login, logout, the family UI and circular endpoints. The main application's production checks are unchanged. Only use synthetic fixtures. No hosting settings or real databases need to change.
+
+1. Install requirements.txt and psycopg[binary] 3.x. Use a disposable PostgreSQL 16 instance and matching version 16 backup tools. Configure SCHOOL_POSTGRES_ADMIN_DSN for migration commands only.
+2. Run python -m scripts.postgres_migrations against an empty database or an existing versioned schema. An untracked, exact legacy 001+002 schema requires the existing --adopt-existing process before migration. Version 003 adds family tables. This upgrade does not import earlier SQLite pilot records.
+3. Run python -m scripts.postgres_runtime_role --role school_family --family-only. Grant this group to a dedicated non-owner login with no other grants. Supply its connection string as SCHOOL_POSTGRES_DSN. Do not pass the admin DSN to the server. The app does not create accounts. For a self-contained walkthrough use the automated test below.
+4. Set SCHOOL_ENV=development, SCHOOL_CIRCULARS=1 and SCHOOL_DATABASE_BACKEND=postgres. Run python -m uvicorn app.postgres_pilot:app --host 127.0.0.1 and open /circulars. The pilot rejects owner privileges and excludes the shared-key administration routes.
+5. For the automatic synthetic walkthrough set TEST_POSTGRES_URL to a disposable PostgreSQL server with database and role creation privileges. Install Playwright and Chromium, set SCHOOL_TEST_MOBILE=1 and optionally CHROMIUM_PATH. Run python -m pytest -q tests/test_postgres_family.py. This creates temporary databases, provisions restricted logins, exercises the UI and checks an actual dump and restore.
+
+Preview checks reject oversized requests before form parsing. The maximum file is 5 MiB with 128 KiB additional form overhead. Images are limited to 16 megapixels and 10,000 pixels per side. Mixed PDFs combine selectable text with OCR from rendered pages. Exact repeated OCR lines are filtered. Verify every amount and date before publishing. Install Poppler, Tesseract and the language packs eng, hin, kan, tam or tel as needed. Linux prlimit caps parser CPU, address space and file size when installed. These controls do not replace malware scanning. The parser runs without application credentials in its environment.
+
+English OCR was tested with real synthetic PDF, PNG and JPEG files including a mixed page. Other language packs, live Ollama and physical audio are unverified.
+Local verification passed 254 tests with no failures or skips, including the PostgreSQL mobile workflow and backup restore. Three deprecation warnings remain.

@@ -9,7 +9,7 @@ import os
 from scripts.postgres_bootstrap import REQUIRED, validate
 
 
-def provision(dsn, role):
+def provision(dsn, role, *, family_only=False):
     import psycopg
     from psycopg import sql
 
@@ -33,9 +33,18 @@ def provision(dsn, role):
             raise RuntimeError("Remove PUBLIC schema CREATE privileges before provisioning runtime access")
         connection.execute(sql.SQL("GRANT USAGE ON SCHEMA {} TO {}").format(
             sql.Identifier(schema), sql.Identifier(role)))
-        for table in REQUIRED:
+        privileges = {table: "SELECT, INSERT, UPDATE, DELETE" for table in REQUIRED}
+        if family_only:
+            privileges = {
+                "schools": "SELECT", "staff_accounts": "SELECT", "parent_accounts": "SELECT",
+                "staff_sessions": "SELECT, INSERT, DELETE", "parent_sessions": "SELECT, INSERT, DELETE",
+                "escalations": "SELECT", "circular_groups": "SELECT, INSERT, DELETE",
+                "circulars": "SELECT, INSERT, UPDATE", "family_reports": "SELECT, INSERT, UPDATE",
+                "circular_receipts": "SELECT, INSERT, UPDATE, DELETE",
+            }
+        for table, grants in privileges.items():
             connection.execute(sql.SQL(
-                "GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE {}.{} TO {}"
+                f"GRANT {grants} ON TABLE {{}}.{{}} TO {{}}"
             ).format(sql.Identifier(schema), sql.Identifier(table), sql.Identifier(role)))
         # Only grant usage on sequences actually owned by application columns.
         sequences = connection.execute("""
@@ -45,7 +54,7 @@ def provision(dsn, role):
             JOIN pg_class tab ON tab.oid=dep.refobjid
             JOIN pg_namespace tn ON tn.oid=tab.relnamespace
             WHERE seq.relkind='S' AND tn.nspname=%s AND tab.relname=ANY(%s)
-        """, (schema, list(REQUIRED))).fetchall()
+        """, (schema, [name for name, grants in privileges.items() if "INSERT" in grants])).fetchall()
         for namespace, sequence in sequences:
             connection.execute(sql.SQL("GRANT USAGE ON SEQUENCE {}.{} TO {}").format(
                 sql.Identifier(namespace), sql.Identifier(sequence), sql.Identifier(role)))
@@ -54,6 +63,7 @@ def provision(dsn, role):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--role", required=True)
+    parser.add_argument("--family-only", action="store_true")
     args = parser.parse_args()
-    provision(os.environ["SCHOOL_POSTGRES_ADMIN_DSN"], args.role)
+    provision(os.environ["SCHOOL_POSTGRES_ADMIN_DSN"], args.role, family_only=args.family_only)
     print("Runtime permission group created; login credentials were not changed")

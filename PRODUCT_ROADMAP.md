@@ -1,0 +1,31 @@
+# School Parent Assistant
+
+## Circular to Action
+
+Staff prepare a circular once. An administrator checks the intended class, extracted text, tasks, dates and translation before release. Parents receive an inbox entry without uploading anything.
+
+| Milestone | Pilot scope | Remaining before release |
+|---|---|---|
+| M1 | Authenticated upload with a streaming size cap before form parsing, draft editing and stale review protection | Malware scanning and aggregate rate limits |
+| M2 | Mixed PDF text and OCR, image dimensions and Linux worker limits, selectable OCR languages | Sandbox parsers, validate non-English packs and review OCR accuracy |
+| M3 | Suggested dates, amounts and tasks with optional local model | Evaluate on fictional school examples, per-task dates and confidence checks |
+| M4 | Admin review and publication, section membership, checklist, open and acknowledgement totals | Approved roster import and independent consent collection |
+| M5 | Download a calendar event with an alarm | Managed reminders, opt-in delivery and cancellation of old reminders |
+| M6 | Staff translation and optional draft in one selected language | Native-speaker validation, parent language selection and multilingual notices |
+| M7 | Exact duplicate prevention and explicit replacement | Detect likely revisions, show changes and preserve history for staff |
+| M8 | PostgreSQL migration 003, dedicated restricted pilot, tenant isolation tests, browser and restore checks | Production privacy approval, deployment and monitoring |
+
+## Eight-feature pilot
+
+| Feature | Working flow at /circulars | Remaining scope |
+|---|---|---|
+| Circular to Action | Upload or paste, review, publish and acknowledge | Release work listed above |
+| Tomorrow’s bag | Combine manually entered timetable, homework and materials per notice and save packed items | Connect official timetable and homework feeds |
+| Daily briefing | Today and tomorrow events, pending tasks, overdue work and acknowledgements | Scheduled push delivery |
+| Missed school recovery | Select dates to build a dated catch-up plan from published lessons and notices | Attendance feed and classwork integrations |
+| Report card analysis | Admin sends subject percentages to a family. Compare terms, show strengths and recommend practice. | Verified student identifiers, correction process and grading policy |
+| Multilingual voice | Local recognition, source matching and read-aloud for supported languages with typed fallback | Device testing, speech pack availability and translation review |
+| Meeting preparation | Editable questions based on the report, date and private follow-up notes | Teacher appointment integration |
+| School communication insights | Admin sees aggregate seven-day escalation topics, delivery and acknowledgement counts and can prepare a FAQ outline | Evaluate topic coverage on fictional multilingual examples |
+
+All eight flows are pilot implementations. The public demo and production gates remain unchanged. Only use fictional records. Parent uploads are outside the official workflow.

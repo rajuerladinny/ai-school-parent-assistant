@@ -43,7 +43,7 @@ def postgres_database(postgres_empty_database):
 def postgres_runtime_login():
     """Temporary real LOGIN with only the application permission group."""
     @contextmanager
-    def login(dsn):
+    def login(dsn, *, family_only=False):
         import psycopg
         from psycopg import sql
         from psycopg.conninfo import make_conninfo
@@ -52,7 +52,7 @@ def postgres_runtime_login():
         group = "school_group_" + uuid.uuid4().hex
         user = "school_login_" + uuid.uuid4().hex
         password = uuid.uuid4().hex
-        provision(dsn, group)
+        provision(dsn, group, family_only=family_only)
         try:
             with psycopg.connect(dsn) as owner:
                 owner.execute(sql.SQL(
@@ -108,3 +108,10 @@ def policy_index_database(tmp_path, monkeypatch):
             connection.execute("INSERT INTO documents(school_id,filename,title,content,uploaded_at) VALUES(?,'library.txt','Library','Fictional library book returns',?)",
                                (school_id, datetime.now(timezone.utc).isoformat()))
     return main
+
+
+@pytest.fixture(autouse=True)
+def offline_embeddings(monkeypatch):
+    """Real vector tests inject an isolated collection and deterministic encoder."""
+    monkeypatch.setenv("RAG_AUTO_LOAD", "0")
+    monkeypatch.setenv("ANONYMIZED_TELEMETRY", "False")

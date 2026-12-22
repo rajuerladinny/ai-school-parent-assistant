@@ -38,6 +38,7 @@ def adopt_existing(dsn):
     from scripts.postgres_schema_signature import signature
 
     records, scripts = _records(DIRECTORY)
+    records, scripts = records[:2], scripts[:2]
     if [record[0] for record in records] != ["001", "002"]:
         raise RuntimeError("Adoption supports only the reviewed 001+002 baseline")
     reference = "school_baseline_" + uuid.uuid4().hex

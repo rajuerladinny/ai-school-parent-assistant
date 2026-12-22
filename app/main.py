@@ -7,6 +7,8 @@ import html
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.middleware.httpsredirect import HTTPSRedirectMiddleware
 from pydantic import BaseModel, Field
+from . import circulars
+from .pilot_limits import PreviewLimit
 from . import rag, policies, conflicts, notifications, auth as parent_auth, staff, staff_auth, parent_questions, database_config, school_admin, observability, demo
 
 _last_policy_index_date = None
@@ -112,6 +114,7 @@ def setup():
         conflicts.setup(c)
         notifications.setup(c)
         parent_auth.setup(c)
+        circulars.setup(c)
         cols={r[1] for r in c.execute("PRAGMA table_info(parent_accounts)")}
         if "school_id" not in cols:
             c.execute("ALTER TABLE parent_accounts ADD COLUMN school_id INTEGER NOT NULL DEFAULT 1 REFERENCES schools(id)")
@@ -322,6 +325,8 @@ def public_base_url(request:Request)->str:
 @app.get("/",response_class=HTMLResponse)
 def home(request:Request):
     page=Path(__file__).with_name("index.html").read_text(encoding="utf-8")
+    if circulars.enabled():
+        page = page.replace("<body>", '<body><a class="btn" href="/circulars">School circulars</a>', 1)
     return page.replace("__BASE_URL__",html.escape(public_base_url(request),quote=True))
 @app.get("/og-image.png",include_in_schema=False)
 def og_image():
@@ -354,3 +359,5 @@ app.include_router(staff_auth.router)
 # Bearer-authenticated, tenant-scoped administrative replacement API.
 school_admin.configure(db,rebuild_index,extract_text)
 app.include_router(school_admin.router)
+app.add_middleware(PreviewLimit, db=db, enabled=circulars.enabled)
+app.include_router(circulars.router(db))

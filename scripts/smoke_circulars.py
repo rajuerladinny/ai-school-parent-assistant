@@ -1,0 +1,142 @@
+"""Optional Playwright smoke test. Uses an isolated SQLite DB and fictional users."""
+import os
+import socket
+import tempfile
+import threading
+import time
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
+
+import httpx
+import uvicorn
+from playwright.sync_api import sync_playwright
+
+
+def check(url, *, bootstrap=True):
+    if bootstrap:
+        provision(url)
+    walk(url)
+
+
+def provision(url):
+    with httpx.Client(base_url=url, trust_env=False) as client:
+        for who, endpoint, role in [("family", "auth/parents", {}),
+                                    ("director", "staff-auth/accounts", {"role": "school_admin"})]:
+            client.post("/api/" + endpoint, json=dict(username=who, display_name=who,
+                        password="Fictional#12345", **role), headers={"X-Admin-Key": "fictional"}).raise_for_status()
+
+
+def walk(url):
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH") or None)
+        page = browser.new_page(viewport={"width": 390, "height": 844})
+        page.set_default_timeout(5000)
+        errors = []
+        page.on("pageerror", lambda err: errors.append(str(err)))
+        page.on("dialog", lambda dialog: dialog.accept())
+        tomorrow = (datetime.now(ZoneInfo("Asia/Kolkata")).date() + timedelta(days=1)).isoformat()
+        for who in ["director", "family"]:
+            page.goto(url + "/circulars")
+            if who == "director":
+                page.select_option("select", "staff-auth")
+            page.fill("#login [name=username]", who)
+            page.fill("[name=password]", "Fictional#12345")
+            page.click("#login button")
+            if who == "director":
+                page.click("#groups summary")
+                page.fill("#assign [name=username]", "family")
+                page.fill("#assign [name=section]", "5A")
+                page.click("#assign button")
+                page.wait_for_selector("text=Membership updated.")
+                page.click("#insightBox summary")
+                page.wait_for_selector("text=0 parent escalations")
+                page.click("#reportBox summary")
+                for field, value in dict(username="family", section="5A", student="Aanya",
+                                         term="Term 1", assessed="2026-12-01",
+                                         marks="Maths, 76, Fractions\nEnglish, 92, Poetry").items():
+                    page.fill(f"#marksForm [name={field}]", value)
+                page.click("#marksForm button")
+                page.wait_for_selector("text=Report card sent.")
+                page.fill("[name=text]", "Sports Day\nBring shoes\nPay INR 500 by 15 January 2027")
+                page.click("#upload button")
+                page.fill("#draft [name=section]", "5A")
+                page.fill("[name=event_date]", tomorrow)
+                page.fill("[name=lesson_date]", "2026-12-01")
+                page.fill("[name=lesson]", "Read chapter four")
+                page.fill("[name=translation]", "Hindi\nखेल दिवस कल है")
+                page.fill("[name=deadline]", tomorrow)
+                page.fill("[name=bring_on]", tomorrow)
+                page.fill("[name=bag]", "Sports shoes\nWater bottle")
+                page.fill("[name=books]", "Maths textbook")
+                page.fill("[name=homework]", "Worksheet")
+                page.click("#draft button")
+                page.click("text=Edit draft")
+                page.fill("#draft [name=title]", "Annual Sports Day")
+                page.click("#draft button")
+                page.wait_for_selector("text=Annual Sports Day")
+                page.click("text=Review & publish")
+                page.wait_for_selector("text=Published to 1")
+            else:
+                page.wait_for_selector("text=Tomorrow’s bag")
+                page.check("#bags label:first-of-type input")
+                page.click("text=Save packing list")
+                page.wait_for_selector("text=Packing list saved.")
+                page.click("#cards summary")
+                page.check("#cards label:first-of-type input")
+                page.click("text=Save checklist")
+                page.wait_for_selector("text=Saved.")
+                page.click("text=Acknowledge notice")
+                page.wait_for_selector("text=✓ Acknowledged")
+                page.click("#refresh")
+                page.wait_for_selector("text=1 of 4 packed")
+                page.wait_for_selector("text=Timetable · Maths textbook")
+                page.wait_for_selector("text=Homework · Worksheet")
+                page.wait_for_selector("#brief >> text=Tomorrow")
+                with page.expect_download() as download:
+                    page.click("text=Download calendar")
+                assert tomorrow.replace("-", "") in download.value.path().read_text()
+                page.click("[data-view=catchup]")
+                page.fill("[name=start]", "2026-12-01")
+                page.fill("[name=end]", "2026-12-02")
+                page.click("#absence button")
+                page.wait_for_selector("#plan >> text=Read chapter four")
+                page.click("[data-view=results]")
+                page.wait_for_selector("text=84% overall")
+                page.click("[data-view=meeting]")
+                page.fill("#meetings textarea:last-of-type >> nth=1", "Follow up on fractions")
+                page.click("#meetings button")
+                page.wait_for_selector("text=Meeting plan saved.")
+                page.click("[data-view=voice]")
+                page.fill("#question", "When is Sports Day?")
+                page.click("#ask")
+                page.wait_for_selector("#answer >> text=" + tomorrow)
+                page.select_option("#locale", "hi-IN")
+                page.fill("#question", "खेल दिवस कब है")
+                page.click("#ask")
+                page.wait_for_selector("#answer >> text=खेल दिवस कल है")
+                page.click("[data-view=home]")
+            assert page.evaluate("document.body.scrollWidth<=390")
+        assert not errors, errors
+        browser.close()
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory() as tmp, socket.socket() as sock:
+        os.environ.update(SCHOOL_DB=tmp + "/test.db", SCHOOL_CIRCULARS="1", SCHOOL_ADMIN_KEY="fictional",
+                          SCHOOL_ENV="test", SCHOOL_DEMO_MODE="0", SCHOOL_DATABASE_BACKEND="sqlite",
+                          SCHOOL_CIRCULAR_OLLAMA="0", RAG_AUTO_LOAD="0")
+        sock.bind(("127.0.0.1", 0))
+        server = uvicorn.Server(uvicorn.Config("app.main:app", log_level="error"))
+        thread = threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)
+        thread.start()
+        try:
+            for _ in range(100):
+                if server.started:
+                    break
+                time.sleep(0.1)
+            assert server.started
+            check("http://127.0.0.1:" + str(sock.getsockname()[1]))
+            print("Mobile circular flow passed.")
+        finally:
+            server.should_exit = True
+            thread.join(timeout=5)

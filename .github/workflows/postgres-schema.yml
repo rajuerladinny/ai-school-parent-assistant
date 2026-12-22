@@ -4,7 +4,7 @@ on:
 
 jobs:
   postgres-schema:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04  # Native PostgreSQL 16 client packages
     services:
       postgres:
         image: postgres:16
@@ -24,6 +24,17 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Match backup and restore clients to PostgreSQL 16
+        run: |
+          if ! test -x /usr/lib/postgresql/16/bin/pg_restore; then
+            sudo apt-get update
+            sudo apt-get install -y postgresql-client-16
+          fi
+          echo "/usr/lib/postgresql/16/bin" >> "$GITHUB_PATH"
+      - name: Verify PostgreSQL client versions
+        run: |
+          pg_dump --version | grep -F "PostgreSQL) 16."
+          pg_restore --version | grep -F "PostgreSQL) 16."
       - run: python -m pip install -r requirements.txt 'psycopg[binary]>=3.2,<4'
       - run: python -m pytest -q tests/test_postgres_schema.py
         env:
@@ -45,7 +56,12 @@ jobs:
         env:
           TEST_POSTGRES_URL: postgresql://school_test:school_test_only@localhost:5432/school_test
 
-      - name: FastAPI PostgreSQL HTTP integration
-        run: python -m pytest -q tests/test_postgres_fastapi_integration.py
+      - name: FastAPI PostgreSQL HTTP and mobile integration
+        run: |
+          python -m pip install 'playwright>=1.50,<2'
+          export CHROMIUM_PATH="$(command -v google-chrome)"
+          test -x "$CHROMIUM_PATH"
+          export SCHOOL_TEST_MOBILE=1
+          python -m pytest -q tests/test_postgres_fastapi_integration.py tests/test_postgres_family.py
         env:
           TEST_POSTGRES_URL: postgresql://school_test:school_test_only@localhost:5432/school_test

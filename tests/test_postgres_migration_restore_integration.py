@@ -74,6 +74,7 @@ def test_sqlite_migration_can_adopt_version_history_without_changing_records(pop
         before = {table: connection.execute(f"SELECT * FROM {table}").fetchall() for table in TABLES}
     sequences = sequence_states(postgres_database)
     assert adopt_existing(postgres_database) == 2
+    assert upgrade(postgres_database) == 1  # Apply 003 after adopting the original baseline.
     assert upgrade(postgres_database) == 0
     with psycopg.connect(postgres_database) as connection:
         assert {table: connection.execute(f"SELECT * FROM {table}").fetchall() for table in TABLES} == before
@@ -233,3 +234,4 @@ def test_late_migration_failure_rolls_back_and_can_retry(populated_sqlite, postg
     with psycopg.connect(postgres_database) as connection:
         for table, count in counts.items():
             assert connection.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] == count
+
