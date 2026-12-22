@@ -88,7 +88,7 @@ TOPICS = {
 }
 
 
-def install(routes, db):
+def install(routes, db, *, postgres=False):
     @routes.post("/api/circulars/reports", status_code=201)
     def publish_report(item: Report, authorization: str | None = Header(None)):
         with db() as c:
@@ -98,7 +98,7 @@ def install(routes, db):
                 (school,parent,section,student,term,assessed,marks,author)
                 SELECT g.school,p.id,g.section,?,?,?,?,? FROM circular_groups g
                 JOIN parent_accounts p ON p.id=g.parent AND p.school_id=g.school
-                WHERE g.school=? AND g.section=? AND p.username=? AND p.enabled=1
+                WHERE g.school=? AND g.section=? AND p.username=? AND p.enabled=TRUE
                 ON CONFLICT DO NOTHING RETURNING id""",
                 (item.student, item.term, item.assessed.isoformat(),
                  json.dumps([m.model_dump() for m in item.marks]), user["id"],
@@ -129,12 +129,14 @@ def install(routes, db):
         with db() as c:
             school = staff_auth.principal(c, authorization, ("school_admin",))["school_id"]
             counts = Counter()
-            for row in c.execute("""SELECT question FROM escalations WHERE school_id=?
-                    AND parent_id IS NOT NULL AND datetime(created_at)>=datetime('now','-7 days')""", (school,)):
+            cutoff = "CURRENT_TIMESTAMP - INTERVAL '7 days'" if postgres else "datetime('now','-7 days')"
+            stamp = "created_at" if postgres else "datetime(created_at)"
+            for row in c.execute(f"""SELECT question FROM escalations WHERE school_id=?
+                    AND parent_id IS NOT NULL AND {stamp}>={cutoff}""", (school,)):
                 counts[next((k for k, pattern in TOPICS.items()
                              if re.search(pattern, row["question"], re.I)), "Other")] += 1
-            stats = c.execute("""SELECT count(*) AS deliveries, coalesce(sum(r.opened),0) AS opened,
+            stats = c.execute(f"""SELECT count(*) AS deliveries, coalesce(sum(r.opened),0) AS opened,
                    coalesce(sum(r.acknowledged),0) AS acknowledged FROM circular_receipts r
                    JOIN circulars n ON n.id=r.notice WHERE n.school=? AND n.retired=0
-                   AND n.published>=datetime('now','-7 days')""", (school,)).fetchone()
+                   AND n.published>={cutoff}""", (school,)).fetchone()
             return dict(stats) | {"topics": dict(counts.most_common()), "questions": sum(counts.values())}
