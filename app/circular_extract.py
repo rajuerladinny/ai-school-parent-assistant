@@ -1,9 +1,9 @@
 """Local draft suggestions only. Never infer a date or publish OCR output."""
 import os
-import io
+import struct
 import re
 import shutil
-import warnings
+import zlib
 import subprocess
 from pathlib import Path
 from tempfile import TemporaryDirectory, TemporaryFile
@@ -37,21 +37,66 @@ def run(*args):
         raise HTTPException(422, "Cannot read file. Try a clearer copy or paste the text.")
 
 
+def _png_dimensions(data):
+    pos = 8
+    size = None
+    pixels = False
+    while pos + 12 <= len(data):
+        length, tag = struct.unpack_from(">I4s", data, pos)
+        end = pos + 8 + length
+        if end + 4 > len(data) or zlib.crc32(data[pos+4:end]) != struct.unpack_from(">I", data, end)[0]:
+            break
+        if pos == 8 and tag == b"IHDR" and length == 13:
+            size = struct.unpack_from(">II", data, pos+8)
+        elif not size or tag in (b"acTL", b"IHDR"):
+            break
+        elif tag == b"IDAT" and length:
+            pixels = True
+        elif tag == b"IEND":
+            if length == 0 and pixels and end + 4 == len(data):
+                return size
+            break
+        pos = end + 4
+    raise ValueError("Invalid PNG")
+
+
+def _jpeg_dimensions(data):
+    pos = 2
+    size = None
+    while pos + 4 <= len(data) and data[pos] == 255:
+        pos += 1
+        while pos < len(data) and data[pos] == 255:
+            pos += 1
+        marker, length = struct.unpack_from(">BH", data, pos)
+        pos += 1
+        if length < 2 or pos + length > len(data):
+            break
+        if marker in (0xc0, 0xc1, 0xc2):
+            if size or length < 11:
+                break
+            height, width = struct.unpack_from(">HH", data, pos+3)
+            size = width, height
+        if marker == 0xda:
+            if size and length >= 8 and data.endswith(b"\xff\xd9"):
+                return size
+            break
+        pos += length
+    raise ValueError("Invalid JPEG")
+
+
 def check_image(data, ext):
-    from PIL import Image
+    """Preflight dimensions without decoding pixels in the application process."""
     try:
-        with warnings.catch_warnings():
-            warnings.simplefilter("error", Image.DecompressionBombWarning)
-            with Image.open(io.BytesIO(data), formats=["PNG", "JPEG"]) as image:
-                if image.format != ("PNG" if ext == ".png" else "JPEG"):
-                    raise HTTPException(415, "The image type does not match its extension.")
-                if image.width * image.height > 16_000_000 or max(image.size) > 10000:
-                    raise HTTPException(422, "Resize the image to at most 16 megapixels and 10,000 pixels per side.")
-                if getattr(image, "n_frames", 1) != 1:
-                    raise HTTPException(422, "Choose a single still image.")
-                image.verify()
-    except (OSError, ValueError, SyntaxError, Image.DecompressionBombWarning, Image.DecompressionBombError):
-        raise HTTPException(422, "Invalid or oversized image.")
+        if ext == ".png" and data.startswith(b"\x89PNG\r\n\x1a\n"):
+            width, height = _png_dimensions(data)
+        elif ext in (".jpg", ".jpeg") and data.startswith(b"\xff\xd8\xff"):
+            width, height = _jpeg_dimensions(data)
+        else:
+            raise HTTPException(415, "Image type and extension do not match.")
+    except (ValueError, struct.error):
+        raise HTTPException(422, "Choose a valid, single PNG or JPEG image.")
+    if not width or not height or width * height > 16_000_000 or max(width, height) > 10000:
+        raise HTTPException(422, "Resize the image to at most 16 megapixels and 10,000 pixels per side.")
 
 
 def ocr(path, language):
