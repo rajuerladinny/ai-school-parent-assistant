@@ -6,14 +6,14 @@ Staff prepare a circular once. An administrator checks the intended class, extra
 
 | Milestone | Pilot scope | Remaining before release |
 |---|---|---|
-| M1 | Staff upload or paste, edit and discard drafts with stale review protection | Scan uploads and enforce request limits before parsing |
-| M2 | Text PDFs and English OCR on PNG, JPEG and scanned PDF | Mixed-content pages, image size limits, isolated OCR worker and additional languages |
+| M1 | Authenticated upload with a streaming size cap before form parsing, draft editing and stale review protection | Malware scanning and aggregate rate limits |
+| M2 | Mixed PDF text and OCR, image dimensions and Linux worker limits, selectable OCR languages | Sandbox parsers, validate non-English packs and review OCR accuracy |
 | M3 | Suggested dates, amounts and tasks with optional local model | Evaluate on fictional school examples, per-task dates and confidence checks |
 | M4 | Admin review and publication, section membership, checklist, open and acknowledgement totals | Approved roster import and independent consent collection |
 | M5 | Download a calendar event with an alarm | Managed reminders, opt-in delivery and cancellation of old reminders |
 | M6 | Staff translation and optional draft in one selected language | Native-speaker validation, parent language selection and multilingual notices |
 | M7 | Exact duplicate prevention and explicit replacement | Detect likely revisions, show changes and preserve history for staff |
-| M8 | Feature flag, API regression tests and mobile Chromium smoke test | Hosted CI, PostgreSQL migrations and isolation tests, privacy review and deployment |
+| M8 | PostgreSQL migration 003, dedicated restricted pilot, tenant isolation tests, browser and restore checks | Production privacy approval, deployment and monitoring |
 
 ## Eight-feature pilot
 
