@@ -4,7 +4,7 @@ on:
 
 jobs:
   postgres-schema:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04  # Native PostgreSQL 16 client packages
     services:
       postgres:
         image: postgres:16
