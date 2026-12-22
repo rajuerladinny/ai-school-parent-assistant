@@ -12,12 +12,21 @@ import uvicorn
 from playwright.sync_api import sync_playwright
 
 
-def check(url):
+def check(url, *, bootstrap=True):
+    if bootstrap:
+        provision(url)
+    walk(url)
+
+
+def provision(url):
     with httpx.Client(base_url=url, trust_env=False) as client:
         for who, endpoint, role in [("family", "auth/parents", {}),
                                     ("director", "staff-auth/accounts", {"role": "school_admin"})]:
             client.post("/api/" + endpoint, json=dict(username=who, display_name=who,
                         password="Fictional#12345", **role), headers={"X-Admin-Key": "fictional"}).raise_for_status()
+
+
+def walk(url):
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH") or None)
         page = browser.new_page(viewport={"width": 390, "height": 844})
