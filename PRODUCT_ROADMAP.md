@@ -75,3 +75,7 @@ Demo mode opens the shared family UI at / with two fictional roles. Ask AI opens
 | M18 | Review a revision plan, add a meeting question, set a demo reminder time or download a calendar entry. | Users import calendar files themselves. No delivery service is activated. |
 | M19 | Guided circular questions in English, Telugu, Kannada, Hindi and Tamil. | Speech depends on browser support. Missing school translations show the original. Free-form multilingual generation is outside this demo. |
 | M20 | Show a relevant task, packing item or unacknowledged circular and link to it. | Rules use the selected family, dates and saved progress. Dismissals last until reload. |
+
+## School Pilot Release · fictional rehearsal only
+
+M21 isolates PostgreSQL behind an authenticated service. M22 adds expiring invitation and recovery codes. M23–M25 cover school setup, roster import and class-scoped teaching. M26–M28 connect family actions, school answers and notification previews. M29 checks isolation and recovery. M30 rehearses one fictional school before a separate enrolment decision. The public showcase stays disposable.

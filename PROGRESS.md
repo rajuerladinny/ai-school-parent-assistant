@@ -109,3 +109,7 @@ The demo homepage now uses the family components with fictional data. Choose Try
 Extended the public dashboard with the shared assistant panel, contextual suggestions, reviewed actions, guided language support and prioritised next steps. The pilot and production authentication requirements are unchanged. The additional code runs only in demo mode. No school operations are sent by the demo actions.
 
 Local checks passed for nine circular tests, 80 rehearsal requests and the Chromium flow at mobile and desktop widths. The flow covers disabling the background in full screen, conversation recovery, the school API, profile and role resets, meeting draft, calendar download, reminder confirmation, translated and original text, and task completion. Run python -m scripts.smoke_showcase with CHROMIUM_PATH set to Chrome. Hardware microphone input, speech output and external calendar import were not tested. The full integration suite runs in GitHub Actions.
+
+## M21–M22 · Fictional PostgreSQL service
+
+Isolated entry point app.school_pilot with restricted role, no shared-key routes, text-only previews, PostgreSQL login budget and single-use activation. Nine circular tests and an isolated PostgreSQL activation test passed locally. Production startup restrictions are unchanged. No real enrolment.

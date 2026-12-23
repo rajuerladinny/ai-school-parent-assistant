@@ -1,0 +1,116 @@
+"""Dedicated authenticated fictional staging application. No legacy admin routes."""
+import hashlib
+import os
+import secrets
+from contextlib import asynccontextmanager
+from urllib.parse import urlsplit
+
+from fastapi import FastAPI, Depends, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse, RedirectResponse
+from pydantic import BaseModel, Field, SecretStr
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+
+from . import auth, circulars, database_config, demo, main, staff_auth
+from .pilot_limits import PreviewLimit
+
+
+def active():
+    return (os.getenv("SCHOOL_ENV") in ("test", "fictional-pilot")
+            and os.getenv("SCHOOL_PILOT") == "fictional-v1"
+            and database_config.backend() == "postgres" and not demo.enabled())
+
+
+def ready():
+    if not active():
+        raise RuntimeError("Requires an isolated fictional pilot")
+    with main.db() as c:
+        row = c.execute("""SELECT rolsuper OR rolcreatedb OR rolcreaterole OR rolbypassrls
+            OR has_schema_privilege('public','CREATE') OR has_schema_privilege('pilot','CREATE')
+            OR has_table_privilege('public.schools','UPDATE')
+            OR has_table_privilege('pilot.invites','SELECT')
+            OR has_table_privilege('public.staff_accounts','UPDATE')
+            OR has_table_privilege('public.parent_accounts','UPDATE') AS privileged
+            FROM pg_roles WHERE rolname=current_user""").fetchone()
+        if not row or row["privileged"]:
+            raise RuntimeError("Requires a restricted pilot role")
+        if not c.execute("SELECT version FROM pilot.release WHERE version=1").fetchone():
+            raise RuntimeError("Invalid pilot schema")
+        for table in ("circulars", "family_children", "child_progress", "family_reports",
+                      "circular_groups", "circular_receipts", "reminder_preferences", "knowledge",
+                      "parent_accounts", "staff_accounts", "parent_sessions", "staff_sessions"):
+            c.execute(f"SELECT * FROM public.{table} LIMIT 0")
+
+
+@asynccontextmanager
+async def lifespan(app):
+    if os.getenv("SCHOOL_ENV") != "test":
+        dsn = urlsplit(os.getenv("SCHOOL_POSTGRES_DSN", ""))
+        if not host or "*" in host or not dsn.hostname or "sslmode=verify-full" not in dsn.query.split("&"):
+            raise RuntimeError("Set an explicit host and verified PostgreSQL TLS")
+    ready()
+    yield
+
+
+host = os.getenv("RENDER_EXTERNAL_HOSTNAME") or os.getenv("SCHOOL_PILOT_HOST")
+app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+app.add_exception_handler(RequestValidationError, main.private_validation_error)
+app.add_middleware(PreviewLimit, db=main.db, enabled=active)
+app.middleware("http")(main.response_headers)
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=[host] if host else ["testserver", "localhost", "127.0.0.1"])
+
+
+@app.middleware("http")
+async def guard(request, call_next):
+    if not active():
+        return JSONResponse({}, 404)
+    if request.method not in ("GET", "HEAD"):
+        length = request.headers.get("content-length", "")
+        if not length.isdecimal() or len(length)>8 or int(length)>131072:
+            return JSONResponse({"detail": "Request size invalid"}, 413)
+    return await call_next(request)
+
+
+@app.get("/api/ready")
+def health():
+    ready()
+    return {"status": "ready", "mode": "fictional-pilot"}
+
+
+@app.get("/")
+def root():
+    return RedirectResponse("/circulars")
+
+
+def budget(request: Request):
+    key = hashlib.sha256(request.client.host.encode()).hexdigest()
+    with main.db() as c:
+        c.execute("DELETE FROM pilot.attempts WHERE start_at < now()-interval '5 minutes'")
+        count = c.execute("""INSERT INTO pilot.attempts VALUES(?,now(),1)
+            ON CONFLICT(bucket) DO UPDATE SET attempts=pilot.attempts.attempts+1
+            RETURNING attempts""", (key,)).fetchone()[0]
+    if count > 25:
+        raise HTTPException(429, "Try again later")
+
+
+class Activation(BaseModel):
+    code: SecretStr = Field(min_length=40, max_length=80)
+    password: SecretStr = Field(min_length=12, max_length=128)
+
+
+@app.post("/api/pilot/activate", dependencies=[Depends(budget)])
+def activate(item: Activation):
+    salt = secrets.token_hex(16)
+    code = hashlib.sha256(item.code.get_secret_value().encode()).hexdigest()
+    with main.db() as c:
+        if not c.execute("SELECT pilot.redeem(?,?,?)",
+                         (code, salt, auth.digest(item.password.get_secret_value(), salt))).fetchone()[0]:
+            raise HTTPException(400, "Invalid or expired invitation")
+    return {"activated": True}
+
+
+for path, module in (("auth", auth), ("staff-auth", staff_auth)):
+    app.post(f"/api/{path}/login", dependencies=[Depends(budget)])(module.login)
+    app.post(f"/api/{path}/logout")(module.logout)
+    app.get(f"/api/{path}/me")(module.me)
+app.include_router(circulars.router(main.db, postgres=True, pilot_guard=active))
