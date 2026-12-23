@@ -119,6 +119,7 @@ progress::-moz-progress-bar{background:#00897b}
  <g id="mic"><circle cx="50" cy="40" r="36" fill="url(#sea)"/><rect x="41" y="15" width="18" height="32" rx="9" fill="white"/><path d="M34 35a16 18 0 0 0 32 0M50 53v9M43 62h14" stroke="white" stroke-width="4" stroke-linecap="round" fill="none"/></g>
 </defs></svg>
 <main>
+<!-- public-demo -->
 <header><a href="/"><svg aria-hidden="true" viewBox="0 0 32 32"><path fill="#009786" d="M1 5q8-3 14 2v22q-6-5-14-2Z"/><path fill="#006660" d="M31 5q-8-3-14 2v22q6-5 14-2Z"/></svg>School assistant</a><button hidden id="logout">Sign out</button></header>
 <small id="preview">Development preview · Fictional data only</small><div class="hero" id="welcome"><h1>School updates</h1><p id="intro">Read notices, track tasks and remember deadlines.</p></div>
 <p role="status" id="msg"></p>
@@ -192,7 +193,9 @@ progress::-moz-progress-bar{background:#00897b}
 const $=id=>document.getElementById(id),api='/api/circulars'
 let token='',role='',kind=''
 let editing=null
+let demoRequest=null
 async function request(path,method='GET',body,digest){
+ if(demoRequest)return demoRequest(path,method,body,digest)
  const headers=token?{Authorization:'Bearer '+token}:{}
  if(digest)headers["If-Match"]=digest
  if(body && !(body instanceof FormData)){headers['Content-Type']='application/json';body=JSON.stringify(body)}
@@ -243,6 +246,7 @@ $('upload').onsubmit=action(async()=>{
  editing=null;const f=$('draft');f.reset();f.hidden=false
  for(const k of ["title","source","tasks","translation"])f.elements[k].value=k==='tasks'?data.tasks.join('\n'):data[k]
  $('hints').textContent=data.method+" · Verify dates, translation and amounts before saving. "+(fields("upload").language&&!data.translation?((data.translation_warning||"Translation unavailable.")+" Add manually. "):"")+""+[...data.dates,...data.amounts].join(' · ')
+ if(data.defaults)for(const [key,value] of Object.entries(data.defaults))f.elements[key].value=value
  f.scrollIntoView()
 })
 $('draft').onsubmit=action(async()=>{
@@ -266,7 +270,7 @@ $('draft').onsubmit=action(async()=>{
  if(editing)await request(api+'/drafts/'+editing.id,'PUT',v,editing.digest)
  else await request(api+'/drafts','POST',v)
  editing=null;$('draft').hidden=true;$('upload').reset()
- await refresh();return 'Draft saved. Parents cannot see it yet.'
+ await refresh();if(demoRequest)$('cards').scrollIntoView();return 'Draft saved. Parents cannot see it yet.'
 })
 function add(parent,tag,text){const n=document.createElement(tag);n.textContent=text;parent.append(n);return n}
 function calendar(n){
@@ -426,7 +430,7 @@ async function renderFeed(){
  })
  add(card,'button','Review & publish to '+n.audience+' parents').onclick=action(async()=>{
  if(!confirm('Confirm the full notice, tasks, deadline and class '+n.section+' are correct?'))return
- const result=await request(api+'/'+n.id+'/publish','POST',null,n.digest);await refresh();return 'Published to '+result.recipients+' parents.'
+ const result=await request(api+'/'+n.id+'/publish','POST',null,n.digest);await refresh();if(demoRequest)window.scrollTo(0,0);return demoRequest?'Published in this demo. Switch to Parent to view it.':'Published to '+result.recipients+' parents.'
  })
  }
  continue
@@ -453,4 +457,6 @@ async function renderFeed(){
  }
 }
 $('refresh').onclick=action(refresh)
-</script></main></html>
+</script>
+<!-- demo-logic -->
+</main></html>

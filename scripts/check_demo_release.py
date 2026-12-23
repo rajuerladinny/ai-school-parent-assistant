@@ -19,6 +19,12 @@ def main():
             if client.get("/circulars").status_code != 404 or client.post("/api/circulars/groups", json={}).status_code != 403:
                 raise RuntimeError("Demo isolation failed")
 
+            landing = client.get("/").text
+            if not all(tag in landing for tag in ('id="tryParent"', 'id="tryAdmin"', 'href="/chat"')):
+                raise RuntimeError("Public dashboard missing")
+            if 'id="chatForm"' not in client.get("/chat").text:
+                raise RuntimeError("Assistant missing")
+
             def read(index):
                 start = perf_counter()
                 response = client.get(("/api/ready", "/api/health", "/api/demo", "/")[index % 4])

@@ -1,6 +1,6 @@
 # Circular to Action pilot · 22 December 2026
 
-Development only. The new page uses the existing FastAPI and HTML stack. Disabled by default and unavailable in production or public demo mode. PostgreSQL uses a separate local pilot entry point. No existing school documents are imported.
+The authenticated pilot is development only. The new page uses the existing FastAPI and HTML stack. Disabled by default and unavailable in production or public demo mode. PostgreSQL uses a separate local pilot entry point. No existing school documents are imported.
 
 ## Local walkthrough
 
@@ -99,3 +99,7 @@ Combined offline suite passed 262 tests with no skips and three deprecation warn
 - Nine focused circular tests and 268 combined offline tests passed with no skips and three warnings. This includes disposable PostgreSQL, restore, Chromium mobile flows and deterministic vector tests.
 - For the existing demo, sync the Blueprint or verify the same settings in Render. Check the deployed SHA against the successful main run, /api/ready for ready with demo_mode true and /circulars for HTTP 404. If checks fail, retain or restore the last verified demo release and inspect service logs. Do not use production secrets or school data in this environment.
 - Production remains blocked by the main database compatibility gate. The restricted PostgreSQL pilot is for development only. Do not bypass the gate or enable student records on the ephemeral demo. Complete startup and route validation against a restricted PostgreSQL role, provision TLS Redis and vetted scanner infrastructure, and verify recovery and privacy controls before a real launch.
+
+## M15 · 23 December 2026
+
+The demo homepage now uses the family components with fictional data. Choose Try as School Admin, suggest action items for the sample, save and publish. Switch to Try as Parent to see the class notice. Reload to reset. Ask AI opens the existing assistant separately. Real school APIs remain disabled in demo mode. The release rehearsal checks both pages and CI exercises role switching, class filtering, reset and the chat link in Chromium.
