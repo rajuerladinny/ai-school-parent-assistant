@@ -3,7 +3,7 @@ import hashlib
 import os
 import secrets
 from contextlib import asynccontextmanager
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 from fastapi import FastAPI, Depends, Header, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
@@ -36,6 +36,8 @@ def ready():
             raise RuntimeError("Requires a restricted pilot role")
         if not c.execute("SELECT version FROM pilot.release WHERE version=1").fetchone():
             raise RuntimeError("Invalid pilot schema")
+        if c.execute("SELECT has_table_privilege('pilot.changes','SELECT')").fetchone()[0]:
+            raise RuntimeError("Audit access must be restricted")
         for table in ("circulars", "family_children", "child_progress", "family_reports",
                       "circular_groups", "circular_receipts", "reminder_preferences", "knowledge",
                       "parent_accounts", "staff_accounts", "parent_sessions", "staff_sessions"):
@@ -46,7 +48,7 @@ def ready():
 async def lifespan(app):
     if os.getenv("SCHOOL_ENV") != "test":
         dsn = urlsplit(os.getenv("SCHOOL_POSTGRES_DSN", ""))
-        if not host or "*" in host or not dsn.hostname or "sslmode=verify-full" not in dsn.query.split("&"):
+        if not host or "*" in host or not dsn.hostname or parse_qs(dsn.query).get("sslmode") != ["verify-full"]:
             raise RuntimeError("Set an explicit host and verified PostgreSQL TLS")
     ready()
     yield
@@ -64,11 +66,19 @@ app.add_middleware(TrustedHostMiddleware, allowed_hosts=[host] if host else ["te
 async def guard(request, call_next):
     if not active():
         return JSONResponse({}, 404)
-    if request.method not in ("GET", "HEAD"):
+    if os.getenv("SCHOOL_ENV") != "test" and request.url.scheme != "https" and request.url.path != "/api/live":
+        return JSONResponse({"detail":"Use HTTPS"}, 403)
+    if request.method not in ("GET", "HEAD") and not request.url.path.endswith("/logout"):
         length = request.headers.get("content-length", "")
         if not length.isdecimal() or len(length)>8 or int(length)>131072:
             return JSONResponse({"detail": "Request size invalid"}, 413)
     return await call_next(request)
+
+
+@app.get("/api/live")
+def liveness():
+    # Do not keep the free database awake with a continuous idle probe.
+    return {"mode":"fictional-pilot","status":"live"}
 
 
 @app.get("/api/ready")

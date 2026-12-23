@@ -1,3 +1,4 @@
+import secrets
 """Exercise the isolated school pilot against a real restricted database login."""
 import hashlib
 from pathlib import Path
@@ -23,6 +24,7 @@ def school(postgres_empty_database, postgres_runtime_login, monkeypatch):
         role = conninfo_to_dict(runtime)["user"]
         with psycopg.connect(owner) as c:
             c.execute(Path("pilot/schema.sql").read_text())
+            c.execute(Path("pilot/audit.sql").read_text())
             c.execute(Path("pilot/grants.sql").read_text().replace("school_pilot_runtime", role))
         monkeypatch.setenv("SCHOOL_POSTGRES_DSN", owner)
         with pytest.raises(RuntimeError, match="restricted"):
@@ -229,3 +231,51 @@ def test_walk(school):
         finally:
             server.should_exit=True
             thread.join(timeout=8)
+
+
+def test_rehearsal_and_restore(school):
+    import psycopg
+    from scripts.postgres_restore_verify import verify
+    from test_postgres_versioned_restore import empty_restore_database
+    from scripts.pilot_setup import connect,issue
+    with connect(school) as c:
+        c.execute(Path("pilot/fictional.sql").read_text())
+        code = issue(c,1,"parent",1)
+    with TestClient(school_pilot.app) as client:
+        family = sign_in(client,"parent/family",code)
+        board = client.get("/api/circulars/dashboard",headers=family).json()
+        assert board['items'][0]['title']=="Garden club"
+        assert client.get("/api/circulars/reports",headers=family).json()[0]["strongest"]=="English"
+        assert client.get("/api/pilot/notifications",headers=family).json()["circulars"]==[1]
+        assert client.post("/api/auth/logout",headers=family).status_code==200
+        assert client.get("/api/circulars/dashboard",headers=family).status_code==401
+    with empty_restore_database(school) as copy:
+        counts=verify(school,copy)
+        assert counts['family_children']==counts['circular_receipts']==20
+        with psycopg.connect(copy) as c:
+            assert c.execute("SELECT count(*) FROM pilot.assignments").fetchone()[0]==2
+            assert c.execute("SELECT count(*) FROM pilot.invites").fetchone()[0]==0
+
+
+def test_privacy(school):
+    import os
+    import psycopg
+    with psycopg.connect(school) as c:
+        c.execute("UPDATE pilot.invites SET expires=now()-interval '1 day'")
+    codes,_ = bootstrap(school)
+    with psycopg.connect(school) as c:
+        c.execute("UPDATE pilot.invites SET expires=now()-interval '1 day' WHERE kind='parent'")
+        assert c.execute("SELECT count(*) FROM pilot.changes WHERE entity='family_children'").fetchone()[0]==6
+    with psycopg.connect(os.environ['SCHOOL_POSTGRES_DSN']) as c:
+        for table in ["changes","invites"]:
+            with pytest.raises(psycopg.errors.InsufficientPrivilege),c.transaction():
+                c.execute(f"SELECT * FROM pilot.{table}")
+    with TestClient(school_pilot.app) as client:
+        result=client.post("/api/pilot/activate",json={"code":codes["parent/family"],"password":secrets.token_urlsafe(24)})
+        assert result.status_code==400 and codes["parent/family"] not in result.text
+        assert client.get("/circulars").headers["cache-control"]=="no-store"
+        assert client.get("/api/pilot/session").status_code==401
+        assert client.get("/api/pilot/notifications").status_code==401
+        for _ in range(25):
+            response=client.post("/api/pilot/activate",json={})
+        assert response.status_code==429

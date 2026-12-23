@@ -71,6 +71,8 @@ jobs:
 
       - name: FastAPI PostgreSQL HTTP and mobile integration
         run: |
+          node --check app/pilot.js
+          node --check app/assistant.js
           python -m pip install 'playwright>=1.50,<2'
           export CHROMIUM_PATH="$(command -v google-chrome)"
           test -x "$CHROMIUM_PATH"
