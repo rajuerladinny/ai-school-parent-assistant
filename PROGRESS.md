@@ -117,3 +117,7 @@ Isolated entry point app.school_pilot with restricted role, no shared-key routes
 ## M23–M25 · Onboarding and teaching
 
 Use python -m scripts.pilot_setup --help with a separate operator login after applying pilot/schema.sql, pilot/runtime.sql and pilot/grants.sql. Use pilot/sample.csv only for the rehearsal. CSV preview and commit target existing parent accounts in the administrator's school. Teacher drafts are class-bound and require an administrator to publish. Reports require a verified child link. Two PostgreSQL tests passed, including cross-school, cross-class, replay and restart cases.
+
+## M26–M28 · Account-backed family tools
+
+Authenticated families can use saved circulars, profile progress, marks, meeting notes and reminder preferences. The shared panel retrieves authorised records. Policy answers use the session school and active keyword matches only. Notification previews read saved email and WhatsApp preferences. A browser test notification requires an explicit click and browser permission. External email, WhatsApp and background push delivery are disabled for the fictional rehearsal. Four PostgreSQL tests passed locally including the signed-in Chromium walkthrough and recovery session invalidation.

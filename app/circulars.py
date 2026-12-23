@@ -119,7 +119,9 @@ def router(db, *, postgres=False, pilot_guard=None):
             page = (root / "circulars.html").read_text()
             page = page.replace('<!-- public-demo -->', (root / 'pilot.html').read_text())
             page = page.replace('<!-- demo-logic -->', '<script>' + (root / 'pilot.js').read_text() + '</script>')
-            return HTMLResponse(page)
+            panel = (root / "assistant.html").read_text().replace('<button id="askFloat"', '<button hidden id="askFloat"')
+            script = (root / "assistant.js").read_text()
+            return HTMLResponse(page.replace("</main>", "</main>" + panel + "<script>" + script + "</script>"))
         return FileResponse(Path(__file__).with_name("circulars.html"))
 
     @routes.get("/family.js", include_in_schema=False)
