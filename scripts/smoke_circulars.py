@@ -26,6 +26,60 @@ def provision(url):
                         password="Fictional#12345", **role), headers={"X-Admin-Key": "fictional"}).raise_for_status()
 
 
+def check_local_speech(page):
+    """Simulate on-device callbacks only. Never request real microphone access."""
+    page.evaluate("""() => {
+        window.originalItems = familyNotices
+        window.SpeechRecognition = class {
+            get processLocally(){return this.local}
+            set processLocally(value){this.local=value}
+            start(){window.recorder=this}
+            abort(){this.aborted=true;this.onend()}
+        }
+        Object.defineProperty(window, 'speechSynthesis', {configurable:true, value:{
+            getVoices:()=>[{lang:'kn-IN',localService:false},{lang:'kn-IN',localService:true}],
+            speak:u=>window.spoken=u, cancel:()=>window.cancelled=true
+        }})
+        window.SpeechSynthesisUtterance = class {constructor(text){this.text=text}}
+    }""")
+    for locale, name, question, answer in [
+        ("te-IN", "Telugu", "క్రీడా దినోత్సవం ఎప్పుడు?", "క్రీడా దినోత్సవం రేపు"),
+        ("kn-IN", "Kannada", "ಕ್ರೀಡಾ ದಿನ ಯಾವಾಗ?", "ಕ್ರೀಡಾ ದಿನ ನಾಳೆ"),
+    ]:
+        page.select_option("#locale", locale)
+        assert not page.locator("#answer article").count()
+        page.evaluate("""([name,answer]) => {
+            familyNotices=[{...originalItems[0],translation:name+'\\n'+answer}]
+        }""", [name, answer])
+        page.click("#listen")
+        assert page.evaluate("recorder.processLocally && recorder.lang") == locale
+        page.evaluate("q=>recorder.onresult({results:[[{transcript:q}]]})", question)
+        assert page.input_value("#question") == question
+        assert not page.locator("#answer article").count()
+        page.click("#ask")
+        assert page.inner_text("#answer pre") == answer
+        assert page.get_attribute("#answer pre", "lang") == locale
+        page.click("#answer button")
+        if locale == "te-IN":
+            assert "No local voice" in page.inner_text("#voiceStatus")
+        else:
+            assert page.evaluate("spoken.voice.localService && spoken.text.includes('ನಾಳೆ')")
+            page.click("#stopVoice")
+            assert page.evaluate("cancelled")
+    page.click("#listen")
+    page.click("#stopVoice")
+    page.evaluate("recorder.onresult({results:[[{transcript:'late result'}]]})")
+    assert page.input_value("#question") == question
+    page.evaluate("window.SpeechRecognition=window.webkitSpeechRecognition=undefined")
+    page.click("#listen")
+    assert "Type your question" in page.inner_text("#voiceStatus")
+    page.evaluate("familyNotices=originalItems")
+    page.fill("#question", "Sports Day")
+    page.click("#ask")
+    assert "Showing the original" in page.inner_text("#answer")
+    assert page.get_attribute("#answer pre", "lang") == "en-IN"
+
+
 def walk(url):
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH") or None)
@@ -118,6 +172,7 @@ def walk(url):
                 page.fill("#question", "खेल दिवस कब है")
                 page.click("#ask")
                 page.wait_for_selector("#answer >> text=खेल दिवस कल है")
+                check_local_speech(page)
                 page.click("[data-view=home]")
                 # A different date or section must still get its own entry.
                 page.evaluate("""() => {

@@ -4,6 +4,7 @@ import struct
 import re
 import shutil
 import zlib
+import unicodedata
 import subprocess
 from pathlib import Path
 from tempfile import TemporaryDirectory, TemporaryFile
@@ -150,10 +151,38 @@ def extract(filename, data, language="English"):
         return "\n".join(result)
 
 
+# Suggestions always point to the original line so staff can inspect the context.
+ACTION = re.compile(
+    r"\b(pay|submit|bring|wear|pack|sign|return|register|complete|carry|consent)\b|"
+    r"(?:^|\s)(?:ತನ್ನಿ|ತರಬೇಕು|ಸಲ್ಲಿಸಿ|ಪಾವತಿಸಿ|ತಂದುಕೊಡಿ|"
+    r"తీసుకురండి|తేవాలి|సమర్పించండి|చెల్లించండి|"
+    r"लाएँ|लाएं|लाना|जमा करें|भुगतान करें)(?=$|[\s।.!?,])", re.I)
+
+SCRIPT = {"Hindi": (0x0900, 0x097F), "Kannada": (0x0C80, 0x0CFF),
+          "Telugu": (0x0C00, 0x0C7F), "Tamil": (0x0B80, 0x0BFF)}
+
+
+def number_tokens(value):
+    # Keep dates, decimals, grouping and the order of numbers intact.
+    digits = "".join(str(unicodedata.decimal(c)) if c.isdecimal() else c for c in value)
+    return re.findall(r"\d+(?:[.,:/-]\d+)*", digits)
+
+
+def translation_issue(source, language, candidate):
+    """Reject obvious errors in model drafts. Staff must still check meaning."""
+    low, high = SCRIPT[language]
+    if not any(low <= ord(c) <= high and c.isalpha() for c in candidate):
+        return "The draft lacks the selected script."
+    if number_tokens(source) != number_tokens(candidate):
+        return "Numbers differ from the original. Check dates, times and amounts."
+    if len(candidate) + len(language) + 1 > 20000:
+        return "The translated draft exceeds the length limit."
+    return ""
+
+
 def suggestions(text):
     lines = [line.strip() for line in text.splitlines() if line.strip()]
-    actions = [line for line in lines if re.search(
-        r"\b(pay|submit|bring|wear|pack|sign|return|register|complete|carry|consent)\b", line, re.I)]
+    actions = [line for line in lines if ACTION.search(unicodedata.normalize("NFC", line))]
     return {"title": lines[0][:120], "source": text,
             "tasks": list(dict.fromkeys(actions))[:15],
             "amounts": re.findall(r"(?:₹|Rs\.?|INR)\s*[\d,]+(?:\.\d+)?", text, re.I),
@@ -173,7 +202,7 @@ def review_draft(text, language=""):
     schema = {"type": "object", "required": ["tasks", "translation"], "properties": {
         "tasks": {"type": "array", "items": {"type": "string"}},
         "translation": {"type": "string"}}}
-    instruction = ("Translate the full notice into " + language if language else "Leave translation empty")
+    instruction = ("Translate the full notice into " + language + ". Keep every number in its original order and format" if language else "Leave translation empty")
     try:
         response = httpx.post("http://127.0.0.1:11434/api/generate", trust_env=False, timeout=40,
             json={"model": os.getenv("OLLAMA_MODEL", "llama3.2:3b"), "stream": False,
@@ -188,7 +217,12 @@ def review_draft(text, language=""):
             if tasks:
                 result.update(tasks=list(dict.fromkeys(tasks))[:15], method="Local AI suggestions")
         if language and isinstance(data["translation"], str) and data["translation"].strip():
-            result["translation"] = language + "\n" + data["translation"]
+            candidate = data["translation"].strip()
+            problem = translation_issue(text, language, candidate)
+            if problem:
+                result["translation_warning"] = problem
+            else:
+                result["translation"] = language + "\n" + candidate
     except (httpx.HTTPError, KeyError, ValueError, TypeError):
         pass
     return result

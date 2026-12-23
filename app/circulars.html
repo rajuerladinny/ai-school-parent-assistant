@@ -132,7 +132,7 @@ progress::-moz-progress-bar{background:#00897b}
 <label>Language<select id="locale"><option value="en-IN">English</option><option value="te-IN">తెలుగు</option><option value="kn-IN">ಕನ್ನಡ</option><option value="hi-IN">हिन्दी</option><option value="ta-IN">தமிழ்</option></select></label>
 <label>Your question<input id="question" placeholder="When is Sports Day?" maxlength="300"></label>
 <small>On-device voice only. Use typed questions if your browser lacks a local speech engine.</small>
-<button id="listen" class="alt">Tap to speak</button><button id="ask">Find in my circulars</button>
+<button id="listen" class="alt">Tap to speak</button><button hidden id="stopVoice" class="alt">Stop audio</button><p id="voiceStatus" role="status"></p><button id="ask">Find in my circulars</button>
 <div id="answer" aria-live="polite"></div></article></section></section>
 <details hidden id="groups"><summary>Manage class recipients</summary><form id="assign">
 <label>Parent username<input name="username" required></label><label>Class and section<input name="section" required placeholder="5A"></label>
@@ -205,7 +205,7 @@ $('upload').onsubmit=action(async()=>{
  const data=await request(api+'/preview','POST',new FormData($('upload')))
  editing=null;const f=$('draft');f.reset();f.hidden=false
  for(const k of ["title","source","tasks","translation"])f.elements[k].value=k==='tasks'?data.tasks.join('\n'):data[k]
- $('hints').textContent=data.method+" · Verify dates, translation and amounts before saving. "+(fields("upload").language&&!data.translation?"Translation unavailable. Add manually. ":"")+""+[...data.dates,...data.amounts].join(' · ')
+ $('hints').textContent=data.method+" · Verify dates, translation and amounts before saving. "+(fields("upload").language&&!data.translation?((data.translation_warning||"Translation unavailable.")+" Add manually. "):"")+""+[...data.dates,...data.amounts].join(' · ')
  f.scrollIntoView()
 })
 $('draft').onsubmit=action(async()=>{
