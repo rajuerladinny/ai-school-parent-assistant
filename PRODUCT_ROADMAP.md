@@ -53,3 +53,11 @@ Before enabling external delivery, provision verified test contacts, review cons
 A school administrator confirms the roster before linking a student name and school code to a family and class. Everyone combines the household's published updates in a daily briefing and dated agenda. Individual views filter homework, exams, packing, catch-up, search, reports and meetings. Child checklists are independent even for the same section. Opening and acknowledging a circular remain shared family actions. A family can exclude individual children from the evening digest.
 
 The pilot supports one school per parent account. Student links are entered manually, with no automated student information system verification. The calendar is an agenda of dates supplied by staff. Standalone homework and exam feeds are outside this version. M13 covers privacy review and release readiness.
+
+## M13 · Release controls
+
+Validation errors no longer echo inputs. Write events record matched route templates, status and server request IDs without payloads. The file scanner uses a local ClamAV socket. The fictional demo has a concurrent access rehearsal. Remaining work includes scanner integration with current signatures, operational alerting and retention, a privacy review, realistic capacity testing and approval before use with school records.
+
+## M14 · Automatic CI and deployment
+
+GitHub checks run on pull requests targeting main and pushes to main. Manual runs remain available. The Render Blueprint targets only the read-only fictional demo. It requests deployment after checks pass and probes /api/ready. Confirm the active service configuration and running commit separately. Real-school production remains closed until the application runtime can use PostgreSQL without test overrides and the remaining release checks are met.

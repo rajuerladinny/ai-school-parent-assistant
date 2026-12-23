@@ -6,6 +6,7 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Annotated
 
+from . import file_scan
 from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
@@ -130,6 +131,7 @@ def router(db, *, postgres=False):
             data = file.file.read(5 * 1024 * 1024 + 1)
             if len(data) > 5 * 1024 * 1024:
                 raise HTTPException(413, "Maximum file size is 5 MB.")
+            file_scan.check(data)
             text = extract(file.filename, data, ocr_language)
         if not 1 <= len(text.strip()) <= 20000:
             raise HTTPException(422, "Provide 1–20,000 readable characters.")

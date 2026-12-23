@@ -3,6 +3,7 @@
 The legacy shared-key API remains demo-only. These endpoints never accept a
 school_id supplied by the caller; the tenant comes from the bearer principal.
 """
+from . import file_scan
 from fastapi import APIRouter, Header, HTTPException, UploadFile, File, Form
 from pydantic import BaseModel, Field
 from . import staff_auth, conflicts, policies, auth
@@ -99,6 +100,7 @@ async def upload_document(
     data = await file.read(5 * 1024 * 1024 + 1)
     if len(data) > 5 * 1024 * 1024:
         raise HTTPException(413, "Maximum upload size is 5 MB")
+    await file_scan.check_async(data)
     content = _extract(filename, data).strip()
     if len(content) < 30:
         raise HTTPException(400, "Document contains too little extractable text")
@@ -149,6 +151,7 @@ async def upload_policy(
     data = await file.read(5 * 1024 * 1024 + 1)
     if len(data) > 5 * 1024 * 1024:
         raise HTTPException(413, "Maximum upload size is 5 MB")
+    await file_scan.check_async(data)
     content = _extract(filename, data).strip()
     if not 30 <= len(content) <= 2_000_000:
         raise HTTPException(422, "Document must contain 30 to 2,000,000 characters")
@@ -318,3 +321,4 @@ def notification_summary(authorization: str | None = Header(None)):
             "WHERE a.school_id=? AND p.school_id=?",
             (school_id,school_id)).fetchone()[0]
         return {"authenticated_parents":parents,"parent_read_receipts":receipts}
+

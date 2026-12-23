@@ -3,6 +3,7 @@ import os
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, RedirectResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
@@ -27,12 +28,14 @@ async def lifespan(app):
             FROM pg_roles WHERE rolname=current_user""").fetchone()
         if not user or user["privileged"]:
             raise RuntimeError("Use a restricted family pilot login")
-        for table in ("circulars", "circular_groups", "circular_receipts", "family_reports"):
+        for table in ("circulars", "circular_groups", "circular_receipts", "family_reports",
+                      "family_children", "child_progress", "reminder_preferences", "reminder_attempts"):
             c.execute(f"SELECT * FROM public.{table} LIMIT 0")
     yield
 
 
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+app.add_exception_handler(RequestValidationError, main.private_validation_error)
 app.add_middleware(PreviewLimit, db=main.db, enabled=allowed)
 app.middleware("http")(main.response_headers)
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "testserver"])

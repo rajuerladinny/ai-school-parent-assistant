@@ -62,3 +62,12 @@ def alert_candidates(counts: dict | None = None) -> list[dict]:
 def request_id() -> str:
     # Generated server-side; do not trust a client-provided correlation identifier.
     return uuid4().hex
+
+
+
+def audit_change(template, method, status, correlation_id):
+    """Record a matched route template only, never the requested URL or payload."""
+    if not template.startswith("/api/"):
+        return
+    _logger.info(json.dumps({"event": "api_write", "operation": template,
+                             "method": method, "status": status, "request_id": correlation_id}))
