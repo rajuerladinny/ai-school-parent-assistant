@@ -48,10 +48,15 @@ def check(url):
             page.click("#askFloat")
             expect(page.locator("#assistant")).to_be_visible()
             assert page.locator("main").evaluate("el => el.inert")
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
             for width in (320, 390, 900, 1280, 390):
                 page.set_viewport_size({"width": width, "height": 800})
-                assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
-                assert page.locator("#assistant").evaluate("el => el.scrollWidth <= el.clientWidth")
+                page.wait_for_function("() => document.querySelector('main').inert === (innerWidth <= 850)")
+                bounds = page.evaluate("""() => {
+                    const panel = document.querySelector('#assistant')
+                    return [innerWidth, document.documentElement.scrollWidth, panel.clientWidth, panel.scrollWidth]
+                }""")
+                assert bounds[1] <= bounds[0] and bounds[3] <= bounds[2], bounds
             page.fill("#aiInput", "Is the school nut-free?")
             page.click("#aiSend")
             expect(page.locator("#aiThread .reply small").first).to_be_visible(timeout=30000)

@@ -25,11 +25,11 @@ body main{padding-bottom:96px}
 #chatForm textarea{margin:0;resize:none;flex:1;line-height:1.35;border-color:var(--line)}
 #assistant #chatForm button{display:grid;place-items:center;height:44px;width:44px;padding:0}
 #aiHint{background:white;padding:0 12px max(12px,env(safe-area-inset-bottom));font-size:12px;color:var(--muted)}
-body.aiDock{padding-right:440px}
+@media(min-width:851px){body.aiDock{padding-right:440px}}
 body.aiFull{overflow:hidden}
 body.aiFull #assistant{inset:0;border:0;border-radius:0;width:100%;height:100dvh}
-@media(max-width:850px){#aiExpand{display:none}#assistant .aiHead{padding:10px}}
-@media(prefers-reduced-motion:no-preference){#assistant{animation:slideAI .2s ease-out}@keyframes slideAI{from{transform:translateX(35px);opacity:.3}}}
+@media(max-width:850px){#assistant{inset:0;width:100%;height:100dvh;border-radius:0}#aiExpand{display:none}#assistant .aiHead{padding:10px}}
+@media(prefers-reduced-motion:no-preference){#assistant{animation:slideAI .2s ease-out}@keyframes slideAI{from{clip-path:inset(0 0 0 35px);opacity:.3}to{clip-path:inset(0)}}}
 #aiTip{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:linear-gradient(120deg,#e6f8f2,#fff);border:1px solid #b6e4d8;border-radius:18px;padding:14px;margin:12px 0}
 #aiTip>div{flex:1 1 230px;overflow-wrap:anywhere}
 #aiTip small,#aiTip strong{display:block}
