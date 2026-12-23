@@ -41,3 +41,9 @@ Next milestone · M10 language and device validation. Test Kannada, Telugu and H
 The pilot suggests actions from common Kannada, Telugu and Hindi phrases. It withholds model translations with missing target script or mismatched numeric tokens. The family can review the transcript, stop audio, type questions without a microphone and read original notices without a published translation. See PROGRESS.md for the synthetic checks and outstanding device and language review.
 
 Before wider use, review real-world scan quality with fictional low-light and skewed documents, verify live model translations with fluent reviewers and check local speech on Android. Keep staff approval in place.
+
+## M11 · Evening reminders and circular search
+
+The pilot suggests questions from the family's published notices, distinguishes an empty inbox from completed work and displays upcoming events with circular numbers. Each family can choose an evening hour, topics and delivery channels. Tomorrow's dated tasks, events and incomplete packing lists share one reminder per channel. Acknowledgement alone does not clear tasks. A checklist cannot verify payment or formal consent.
+
+Before enabling external delivery, provision verified test contacts, review consent, configure approved providers and test a scheduled run with fictional data. Live delivery, provider receipts and production scheduling remain pending. M12 covers multiple children per parent, including verified student links and separate timelines.

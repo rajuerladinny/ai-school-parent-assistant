@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Uploa
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
-from . import family, auth, database_config, demo, staff_auth
+from . import reminders, family, auth, database_config, demo, staff_auth
 from .circular_extract import extract, review_draft
 
 
@@ -35,6 +35,7 @@ def setup(c):
         acknowledged INTEGER DEFAULT 0, done TEXT DEFAULT '[]', PRIMARY KEY(notice,parent))""")
 
     family.setup(c)
+    reminders.setup(c)
     columns = {r[1] for r in c.execute("PRAGMA table_info(circular_receipts)")}
     if "packed" not in columns:
         c.execute("ALTER TABLE circular_receipts ADD COLUMN packed TEXT NOT NULL DEFAULT '[]'")
@@ -235,6 +236,17 @@ def router(db, *, postgres=False):
             if not count:
                 raise HTTPException(409, "Assign parents to this section before publishing.")
             return {"recipients": count}
+
+    @routes.get("/api/circulars/reminders")
+    def preferences(authorization: str | None = Header(None)):
+        with db() as c:
+            return reminders.read(c, auth.parent(c, authorization))
+
+    @routes.put("/api/circulars/reminders")
+    def update_preferences(prefs: reminders.Preferences, authorization: str | None = Header(None)):
+        with db() as c:
+            reminders.save(c, auth.parent(c, authorization), prefs)
+        return prefs
 
     @routes.get("/api/circulars/mine")
     def mine(authorization: str | None = Header(None)):
