@@ -79,6 +79,12 @@ def check(url):
             assert page.locator('#preferences select').input_value() == "18"
             page.click('#aiThread button:has-text("Save demo time")')
             assert page.locator('#preferences select').input_value() == "19"
+            for code, phrase in [("kn-IN", "ರಸಪ್ರಶ್ನೆ"), ("ta-IN", "மொழிபெயர்ப்பு இல்லை"),
+                                 ("te-IN", "అనువాదం లేదు"), ("hi-IN", "अनुवाद उपलब्ध नहीं")]:
+                page.select_option("#aiLang", code)
+                page.locator("#aiPrompts button").last.click()
+                expect(page.locator(".reply").last).to_contain_text(phrase)
+            page.select_option("#aiLang", "en-IN")
             page.click("#tryAdmin")
             expect(page.locator("#aiThread")).not_to_contain_text("reading aloud")
             page.click('#aiPrompts button:has-text("parents asking")')

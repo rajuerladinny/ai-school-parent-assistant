@@ -23,6 +23,7 @@
  }
  function closeChat(){
   stopMic()
+  window.speechSynthesis?.cancel()
   panel.hidden=true
   expanded=false
   layout()
@@ -76,12 +77,76 @@
  const views={home:'My day',results:'Report card',meeting:'Meeting prep',catchup:'Catch-up',inbox:'Circulars',voice:'Ask by voice'}
  const prompts={home:'What should we pack for tomorrow?',results:'Which subject needs practice?',
   meeting:'What should I ask the teacher?',catchup:'What did we miss yesterday?',inbox:'Summarise my circulars',voice:'What are the upcoming events?'}
+ // Localised questions use structured fields and school-provided translations.
+ // Never present the English original as a verified translation.
+ const languages={
+  'te-IN':['తెలుగు','నేను ఎలా సహాయపడగలను?','రేపు ఏం తీసుకెళ్లాలి?', 'గడువులు ఏమిటి?', 'కార్యక్రమాలు ఎప్పుడు?', 'సర్క్యులర్లు చూపించు','అనువాదం లేదు · అసలు పాఠం','సంబంధిత సమాచారం లేదు.','చదవండి','ప్రశ్న అడగండి','తేదీలు, బ్యాగ్ లేదా సర్క్యులర్ల గురించి అడగండి.','తల్లిదండ్రుల ప్రశ్నలు','అందినట్లు నిర్ధారణలు'],
+  'kn-IN':['ಕನ್ನಡ','ನಾನು ಹೇಗೆ ಸಹಾಯ ಮಾಡಲಿ?', 'ನಾಳೆ ಏನು ತರಬೇಕು?', 'ಗಡುವು ಯಾವಾಗ?', 'ಕಾರ್ಯಕ್ರಮಗಳು ಯಾವಾಗ?', 'ಸುತ್ತೋಲೆಗಳನ್ನು ತೋರಿಸಿ','ಅನುವಾದ ಲಭ್ಯವಿಲ್ಲ · ಮೂಲ ಪಠ್ಯ','ಸಂಬಂಧಿತ ಮಾಹಿತಿ ಇಲ್ಲ.','ಓದಿ','ಪ್ರಶ್ನೆ ಕೇಳಿ','ದಿನಾಂಕ, ಚೀಲ ಅಥವಾ ಸುತ್ತೋಲೆಗಳ ಬಗ್ಗೆ ಕೇಳಿ.','ಪೋಷಕರ ಪ್ರಶ್ನೆಗಳು','ಸ್ವೀಕೃತಿ ದೃಢೀಕರಣಗಳು'],
+  'hi-IN':['हिन्दी','मैं कैसे मदद करूँ?', 'कल बैग में क्या रखें?', 'अंतिम तिथि क्या है?', 'कार्यक्रम कब हैं?', 'परिपत्र दिखाएँ','अनुवाद उपलब्ध नहीं · मूल पाठ','संबंधित जानकारी नहीं मिली।','सुनें','सवाल पूछें','तारीख, बैग या परिपत्र के बारे में पूछें।','अभिभावकों के सवाल','प्राप्ति की पुष्टि'],
+  'ta-IN':['தமிழ்','எப்படி உதவலாம்?', 'நாளை என்ன கொண்டு வர வேண்டும்?', 'கெடு எப்போது?', 'நிகழ்ச்சிகள் எப்போது?', 'சுற்றறிக்கைகளைக் காட்டு','மொழிபெயர்ப்பு இல்லை · மூல உரை','தொடர்புடைய தகவல் இல்லை.','படித்துக் காட்டு','கேள்வி கேளுங்கள்','தேதி, பை அல்லது சுற்றறிக்கை பற்றிக் கேளுங்கள்.','பெற்றோர் கேள்விகள்','பெறப்பட்டதற்கான உறுதிகள்']
+ }
+ const lang=$('aiLang')
+ for(const [code,words] of Object.entries(languages))lang.add(new Option(words[0],code))
+ lang.onchange=()=>{
+  stopMic()
+  input.placeholder=languages[lang.value]?.[9]||'Ask about school…'
+  syncContext()
+ }
+ function translated(q){
+  const code=lang.value,w=languages[code]
+  if(!w||!/[\u0900-\u0cff]/u.test(q))return null
+  if(role==='school_admin'){
+   const data=demoRequest(api+'/insights')
+   if(q===w[11])return w[11]+'\n'+Object.entries(data.topics).map(([k,v])=>k+' · '+v).join('\n')
+   return q===w[12]?w[12]+' · '+data.acknowledged+' / '+data.deliveries:w[7]
+  }
+  const {today,tomorrow}=schoolDays()
+  const kind=q===w[2]||/బ్యాగ్|తీసుకెళ్లాలి|ಚೀಲ|ತರಬೇಕು|बैग|பை|கொண்டு வர/.test(q)?2:
+   q===w[3]||/గడువు|ಗಡುವು|अंतिम|கெடு/.test(q)?3:
+   q===w[4]||/ఎప్పుడు|ಯಾವಾಗ|कब|எப்போது/.test(q)?4:
+   q===w[5]||/సర్క్యులర్|ಸುತ್ತೋಲೆ|परिपत्र|सर्कुलर|சுற்றறிக்கை/.test(q)?5:0
+  if(!kind)return w[7]+' '+w[10]
+  const lines=[]
+  for(const n of familyNotices){
+   let detail=''
+   if(kind===2&&n.bring_on===tomorrow)detail=(n.bag||[]).filter((_,i)=>!n.packed.includes(i)).join(', ')
+   if(kind===3&&n.deadline>=today)detail=n.deadline
+   if(kind===4&&n.event_date>=today)detail=n.event_date
+   if(kind===5){
+    const [label,...rest]=(n.translation||'').split('\n')
+    detail=label===voiceTerms[code][0]&&rest.join('').trim()?rest.join('\n'):w[6]+'\n'+n.source
+   }
+   if(detail)lines.push(who(n)+' · '+n.title+' (#'+n.id+')\n'+detail)
+  }
+  return lines.length?w[kind]+'\n'+lines.join('\n\n'):w[7]
+ }
+ function speakable(row){
+  const code=lang.value,text=row.textContent,synth=window.speechSynthesis
+  if(!synth||!window.SpeechSynthesisUtterance)return
+  const button=add(row,'button',languages[code]?.[8]||'Read aloud')
+  button.onclick=()=>{
+   if(synth.speaking){synth.cancel();return}
+   stopMic()
+   stopVoice()
+   const utterance=new SpeechSynthesisUtterance(text)
+   utterance.lang=code
+   utterance.onerror=()=>{hint.textContent='Read aloud unavailable for this voice.'}
+   synth.speak(utterance)
+  }
+ }
  function syncContext(){
   if(activeScope!==scope()){activeScope=scope();reset();return}
   const parent=role==='parent'
   $('aiScope').textContent=parent?[(profile()?who(profile()):'Everyone'),views[familyView]].join(' · '):'School office'
   const root=$('aiPrompts')
   root.replaceChildren()
+  const w=languages[lang.value]
+  thread.querySelector('h2').textContent=w?.[1]||'How can I help today?'
+  thread.querySelector('p').textContent=w?(parent?w[10]:w[11]):'Use the current selection or ask about school policies. Changing child or role clears this chat.'
+  if(w){
+   for(const q of (parent?w.slice(2,6):w.slice(11)))add(root,'button',q).onclick=()=>send(q)
+   return
+  }
   const suggestions=parent?[prompts[familyView],prompts.inbox,'What tasks are due?']:['What are parents asking about?','How many notices were acknowledged?']
   if(parent){
    if(familyView==='results')suggestions.splice(1,0,'Create a 7-day revision plan')
@@ -194,6 +259,7 @@
  }
 
  function reset(){
+  window.speechSynthesis?.cancel()
   stopMic()
   pending?.abort()
   pending=null
@@ -213,9 +279,11 @@
   if(q.length<3){hint.textContent='Please enter at least three characters.';return}
   input.value=''
   bubble(q,'sent')
+  const answer=translated(q)
+  if(answer!==null){speakable(bubble(answer));return}
   if(actions(q))return
   const local=localAnswer(q)
-  if(local!==null){bubble(local);return}
+  if(local!==null){speakable(bubble(local));return}
   const row=bubble('Checking school information…')
   const controller=pending=new AbortController()
   $('aiSend').disabled=true
@@ -231,6 +299,7 @@
     const sources=data.sources?.length?data.sources.map(s=>[s.source,s.topic].filter(Boolean).join(' · ')):[data.source]
     for(const source of new Set(sources.filter(Boolean)))add(row,'small','Source · '+source)
    }
+   if(controller===pending)speakable(row)
   }catch{
    row.textContent='I couldn’t reach the school assistant.'
    add(row,'button','Try again').onclick=()=>send(q)
