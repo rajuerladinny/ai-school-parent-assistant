@@ -83,6 +83,11 @@
   const root=$('aiPrompts')
   root.replaceChildren()
   const suggestions=parent?[prompts[familyView],prompts.inbox,'What tasks are due?']:['What are parents asking about?','How many notices were acknowledged?']
+  if(parent){
+   if(familyView==='results')suggestions.splice(1,0,'Create a 7-day revision plan')
+   if(familyView==='meeting')suggestions.splice(1,0,'Prepare meeting questions')
+   if(['home','inbox'].includes(familyView))suggestions.push('Add to calendar','Change evening reminder')
+  }
   for(const q of new Set([...suggestions,'Is the school nut-free?']))add(root,'button',q).onclick=()=>send(q)
  }
  // Profile changes rebuild the selector, and tabs update aria-pressed.
@@ -93,6 +98,63 @@
   const child=profile()
   return demoRequest(api+'/reports','GET').filter(r=>!child||(r.student===child.student&&r.section===child.section))
    .sort((a,b)=>b.assessed.localeCompare(a.assessed)||b.id-a.id)
+ }
+ function actions(q){
+  if(role!=='parent')return false
+  const {today}=schoolDays()
+  if(/calendar|remind me|set a reminder/i.test(q)){
+   const options=familyNotices.flatMap(n=>{
+    const dates=new Set([n.event_date,n.deadline].filter(d=>d&&d>=today))
+    return [...dates].map(date=>({n,date}))
+   }).sort((a,b)=>a.date.localeCompare(b.date))
+   const row=bubble(options.length?'Choose a date to download a calendar file. Import it in your calendar to enable a reminder one day before.':'No upcoming dates in these circulars.')
+   for(const {n,date} of options){
+    const label=n.deadline===date?'Deadline':'Event'
+    add(row,'button','Download · '+who(n)+' · '+n.title+' · '+label+' · '+date).onclick=()=>calendar({...n,deadline:date})
+   }
+  }else if(/revision plan|study plan|meeting questions|prepare.*meeting/i.test(q)){
+   if(!profile()){bubble('Choose a child on the dashboard first.');return true}
+   const r=reportData()[0]
+   if(!r){bubble('No report is available for this child.');return true}
+   const low=[...r.marks].sort((a,b)=>a.score-b.score)[0],topic=low.topic||low.subject
+   if(/meeting/i.test(q)){
+    const question='What would progress in '+topic+' look like over the next two weeks?'
+    const row=bubble('Suggested question for '+r.student+' · '+r.term+'\n'+question)
+    add(row,'button','Add to meeting prep').onclick=()=>{
+     const current=reportData().find(item=>item.id===r.id)
+     if(!current)return
+     const meeting=current.meeting
+     if(familyView==='meeting'){
+      const form=[...$('meetings').querySelectorAll('form')].find(f=>f.querySelector('h2').textContent===[r.student,r.section,r.term,r.assessed].join(' · '))
+      if(!form){row.textContent='Open meeting prep again to review your draft.';return}
+      const draft=form.querySelector('textarea')
+      if(!draft.value.includes(question))draft.value+=(draft.value?'\n':'')+question
+      row.textContent='Added to the open draft. Review and save in Meeting prep.'
+     }else{
+      if(!meeting.questions.includes(question))meeting.questions.push(question)
+      demoRequest(api+'/reports/'+r.id+'/meeting','PUT',meeting)
+      row.textContent='Added to '+r.student+'’s meeting prep for this demo.'
+     }
+    }
+   }else{
+    const days=['Review a worked example','Explain the idea in your own words','Try three practice questions',
+     'Review yesterday’s mistakes','Create a question for a friend','Try a short quiz without notes','Review progress and note one question for the teacher']
+    bubble('7-day revision plan · '+r.student+' · '+topic+'\n10 minutes a day · Based on '+r.term+'\n\n'+days.map((d,i)=>'Day '+(i+1)+' · '+d).join('\n'))
+   }
+  }else if(/evening reminder/i.test(q)){
+   const row=bubble('Family reminder time · India\nThis only changes the demo preference. No messages are sent.')
+   const select=$('preferences').elements.hour.cloneNode(true)
+   select.setAttribute('aria-label','Reminder hour')
+   select.value=String(demoRequest(api+'/reminders').hour)
+   row.append(select)
+   add(row,'button','Save demo time').onclick=()=>{
+    demoRequest(api+'/reminders','PUT',{hour:Number(select.value)})
+    $('preferences').elements.hour.value=select.value
+    row.textContent='Demo reminder time saved · '+select.selectedOptions[0].text+' IST. No message scheduled.'
+   }
+  }else return false
+  thread.scrollTop=thread.scrollHeight
+  return true
  }
  function localAnswer(question){
   const q=question.toLowerCase(),{today,tomorrow}=schoolDays()
@@ -151,6 +213,7 @@
   if(q.length<3){hint.textContent='Please enter at least three characters.';return}
   input.value=''
   bubble(q,'sent')
+  if(actions(q))return
   const local=localAnswer(q)
   if(local!==null){bubble(local);return}
   const row=bubble('Checking school information…')

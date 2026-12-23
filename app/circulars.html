@@ -276,7 +276,7 @@ function add(parent,tag,text){const n=document.createElement(tag);n.textContent=
 function calendar(n){
  const day=n.deadline.replaceAll('-',''),stamp=new Date().toISOString().replace(/[-:]/g,'').split('.')[0]+'Z'
  const title=n.title.replace(/[\r\n,;\\]/g,' ')
- const lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//School Assistant//EN','BEGIN:VEVENT','UID:circular-'+n.id+'@school.local','DTSTAMP:'+stamp,'DTSTART;VALUE=DATE:'+day,'SUMMARY:'+title,'BEGIN:VALARM','TRIGGER:-P1D','ACTION:DISPLAY','DESCRIPTION:School deadline tomorrow','END:VALARM','END:VEVENT','END:VCALENDAR','']
+ const lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//School Assistant//EN','BEGIN:VEVENT','UID:circular-'+n.id+'@school.local','DTSTAMP:'+stamp,'DTSTART;VALUE=DATE:'+day,'SUMMARY:'+title,'BEGIN:VALARM','TRIGGER:-P1D','ACTION:DISPLAY','DESCRIPTION:School reminder for tomorrow','END:VALARM','END:VEVENT','END:VCALENDAR','']
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([lines.join('\r\n')],{type:'text/calendar'}));a.download='circular-'+n.id+'.ics';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
 }
 function editDraft(n){

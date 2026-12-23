@@ -1,5 +1,6 @@
 """Exercise the public landing page with fictional records and no backend writes."""
 import os
+import re
 import socket
 import tempfile
 import threading
@@ -61,6 +62,23 @@ def check(url):
             expect(page.locator("#aiThread")).not_to_contain_text("fractions")
             page.click('#aiPrompts button:has-text("subject")')
             expect(page.locator("#aiThread")).to_contain_text("reading aloud")
+            page.click('#aiPrompts button:has-text("revision plan")')
+            expect(page.locator(".reply").last).to_contain_text("Day 7")
+            page.click('[data-view="meeting"]')
+            page.click('#aiPrompts button:has-text("Prepare meeting")')
+            page.click('#aiThread button:has-text("Add to meeting")')
+            expect(page.locator("#meetings textarea").first).to_have_value(
+                re.compile("next two weeks"))
+            page.click('[data-view="home"]')
+            page.click('#aiPrompts button:has-text("calendar")')
+            with page.expect_download() as result:
+                page.click('#aiThread button:has-text("Maths quiz") >> nth=0')
+            assert "Maths quiz" in result.value.path().read_text()
+            page.click('#aiPrompts button:has-text("evening reminder")')
+            page.select_option('#aiThread select', '19')
+            assert page.locator('#preferences select').input_value() == "18"
+            page.click('#aiThread button:has-text("Save demo time")')
+            assert page.locator('#preferences select').input_value() == "19"
             page.click("#tryAdmin")
             expect(page.locator("#aiThread")).not_to_contain_text("reading aloud")
             page.click('#aiPrompts button:has-text("parents asking")')
