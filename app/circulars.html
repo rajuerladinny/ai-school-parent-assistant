@@ -226,13 +226,14 @@ $('login').onsubmit=action(async()=>{
  const info=await request('/api/'+kind+'/login','POST',data)
  token=info.access_token;role=info.role;$('login').reset()
  $('login').hidden=true;$('logout').hidden=$('feed').hidden=false
- $('staff').hidden=role==='parent';$('groups').hidden=role!=='school_admin'
+ $('staff').hidden=role==='parent'
  $('heading').textContent=role==='parent'?'My notices':'Drafts and publications'
  $('welcome').hidden=role==='parent'
  document.querySelector('#welcome h1').textContent='Staff workspace'
  setupFamily()
  $('intro').textContent=role==='parent'?'Your school sends notices directly to this inbox.':'Check every suggestion against the original before publishing.'
- await refresh()
+ // A late sign-in refresh can clear the result of a membership edit.
+ try{await refresh()}finally{$('groups').hidden=role!=='school_admin'}
 })
 $('logout').onclick=action(async()=>{try{await request('/api/'+kind+'/logout','POST')}finally{location.reload()}})
 $('assign').onsubmit=action(async()=>{
