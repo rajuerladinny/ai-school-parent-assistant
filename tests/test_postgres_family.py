@@ -24,7 +24,7 @@ def test_family_pilot(postgres_empty_database, postgres_runtime_login, monkeypat
     from test_postgres_versioned_restore import empty_restore_database
 
     dsn = postgres_empty_database
-    assert migrate(dsn) == 4
+    assert migrate(dsn) == 5
     seed(dsn)
     monkeypatch.setenv("SCHOOL_ENV", "test")
     monkeypatch.setenv("SCHOOL_CIRCULARS", "1")
@@ -82,6 +82,17 @@ def test_family_pilot(postgres_empty_database, postgres_runtime_login, monkeypat
                 assert call('GET','reports',user) == call('GET','mine',user) == []
                 call('PUT','1/bag',user,404,json=dict(packed=[0]))
                 call('PUT','reports/1/meeting',user,404,json=dict(questions=[]))
+            call('POST','groups',admin,json=dict(username='family',section='5A',student='Sample',student_code='A1'))
+            call('POST','groups',admin,json=dict(username='family',section='5A',student='Sibling',student_code='A2'))
+            board = call('GET','dashboard',family)
+            assert [x['done'] for x in board['items']] == [[0], []]
+            assert [x['packed'] for x in board['items']] == [[0], []]
+            child = board['items'][1]['child']
+            call('PUT','1/progress',family,json=dict(child=child, done=[0]))
+            call('PUT',f'children/{child}/alerts',family,json=dict(enabled=False))
+            for user in [other, east]:
+                assert call('GET','dashboard',user) == dict(children=[], items=[])
+                call('PUT',f'children/{child}/alerts',user,404,json=dict(enabled=True))
             with psycopg.connect(runtime) as c:
                 with pytest.raises(psycopg.errors.ForeignKeyViolation), c.transaction():
                     c.execute("INSERT INTO circular_receipts(school,section,notice,parent) VALUES(1,'5A',1,2)")
@@ -91,6 +102,7 @@ def test_family_pilot(postgres_empty_database, postgres_runtime_login, monkeypat
                     c.execute("UPDATE schools SET active=FALSE")
             with empty_restore_database(dsn) as restored:
                 counts = verify(dsn, restored)
+                assert counts['family_children'] == counts['child_progress'] == 2
                 assert counts['reminder_preferences'] == 1
                 assert counts['family_reports'] == counts['circular_receipts'] == 1
                 assert migrate(restored) == 0

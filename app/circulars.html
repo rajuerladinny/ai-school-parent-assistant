@@ -75,6 +75,17 @@ progress::-moz-progress-bar{background:#00897b}
 #topics button{font-size:14px;margin:4px 0 8px;text-align:left;overflow-wrap:anywhere}
 #brief .nextEvent{margin-top:12px;border-radius:12px;padding:12px;background:#f4f1ff}
 #brief:not([hidden]) ~ #cards .emptyInbox{display:none}
+#profiles{display:flex;gap:9px;overflow:auto;padding:5px 2px}
+#profiles button{background:white;color:var(--ink);flex:1 0 92px;max-width:170px;border:1px solid var(--line);margin:0;overflow-wrap:anywhere;padding:10px 5px}
+#profiles button[aria-pressed=true]{background:#d6f8ec;border:2px solid var(--teal)}
+#profiles span{display:grid;place-items:center;background:var(--teal);color:white;border-radius:50%;width:34px;height:34px;margin:0 auto 4px}
+#profiles button:nth-child(even) span{background:#6751a8}
+#profiles strong,#profiles small,.dateRow strong,.dateRow small{display:block}
+#profiles strong{font-size:14px}
+.dateRow{display:grid;grid-template-columns:85px 1fr;gap:14px;align-items:center;border-top:1px solid var(--line);padding:13px 0}
+.dateRow:first-of-type{margin-top:12px}
+.dateRow time{background:#ece7ff;color:#493489;border-radius:13px;text-align:center;font-size:14px;padding:10px;font-weight:700}
+#childAlerts h2{font-size:17px}
 </style><svg width="0" height="0" aria-hidden="true" style="position:absolute">
 <defs>
  <linearGradient id="gold" x2="0" y2="1"><stop stop-color="#fff27d"/><stop offset="1" stop-color="#ffab23"/></linearGradient>
@@ -121,12 +132,14 @@ progress::-moz-progress-bar{background:#00897b}
 <label>Parent username<input name="username" required></label>
 <label>Class and section<input name="section" required placeholder="5A"></label>
 <label>Student name or unique label<input name="student" required></label>
+<label>School student code (required for linked children)<input name="student_code" maxlength="40"></label>
 <label>Term<input name="term" required placeholder="Term 1"></label>
 <label>Assessment date<input name="assessed" type="date" required></label>
 <label>Subject, percentage, optional practice topic<textarea rows="4" name="marks" required placeholder="English, 92, Poetry&#10;Maths, 74, Fractions"></textarea></label>
 <small>One subject per line. Use whole percentages from 0 to 100. Check the family and marks before publishing.</small>
 <button>Review report</button></form></details></section>
 <section hidden id="familyHome">
+<div hidden id="profiles" role="group" aria-label="Choose child"></div>
 <nav aria-label="Family tools" class="tabs" id="familyTabs">
 <button data-view="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10L12 3l9 7v11h-7v-7h-4v7H3Z"/></svg>My day</button><button data-view="catchup"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/></svg>Catch-up</button><button data-view="results"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3v18h17M9 16v-5m5 5V5m5 11V8"/></svg>Report card</button>
 <button data-view="meeting"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v16H3ZM3 10h18M7 3v4m10-4v4M8 15l3 3 5-5"/></svg>Meeting prep</button><button data-view="voice"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6a3 3 0 1 1 6 0v6a3 3 0 1 1-6 0ZM5 11a7 7 0 0 0 14 0m-7 7v4m-4 0h8"/></svg>Ask by voice</button><button data-view="inbox"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 5h20v15H2ZM2 6l10 8L22 6"/></svg>Circulars</button></nav>
@@ -142,6 +155,9 @@ progress::-moz-progress-bar{background:#00897b}
 <div id="answer" aria-live="polite"></div></article></section></section>
 <details hidden id="groups"><summary>Manage class recipients</summary><form id="assign">
 <label>Parent username<input name="username" required></label><label>Class and section<input name="section" required placeholder="5A"></label>
+<p>After checking your school roster, enter both fields to link a child. Leave both blank for class access only.</p>
+<label>Student name<input name="student" maxlength="100"></label>
+<label>School student code<input name="student_code" maxlength="40" pattern="[A-Za-z0-9-]+"></label>
 <label><input type="checkbox" name="remove">Remove access and erase receipts, reports and meeting notes for this class</label><button>Update membership</button></form></details>
 <div hidden id="staff"><form id="upload"><h2>New circular</h2><label>PDF or photo · up to 5 MB<input type="file" name="file" accept=".pdf,.jpg,.jpeg,.png"></label><label>Text in scanned pages<select name="ocr_language"><option>English</option><option>Hindi</option><option>Telugu</option><option>Kannada</option><option>Tamil</option></select></label><label>Or paste the announcement<textarea name="text" rows="4"></textarea></label><label>Draft translation (optional local AI)<select name="language"><option value="">None</option><option>Kannada</option><option>Telugu</option><option>Hindi</option><option>Tamil</option></select></label><button>Suggest action items</button></form>
 <form hidden id="draft"><h2>Review the draft</h2><small id="hints"></small>
@@ -157,8 +173,8 @@ progress::-moz-progress-bar{background:#00897b}
 <label>Optional translation · first line must be Hindi, Tamil, Telugu or Kannada for voice search<textarea name="translation" placeholder="Telugu&#10;Translated announcement"></textarea></label><label>Replaces published notice number (optional)<input type="number" min="1" name="replaces"></label>
 <button>Save for admin review</button></form></div>
 <div hidden id="feed"><div id="inboxBar" class="bar"><h2 id="heading">My notices</h2><div><button id="refresh" class="alt">Refresh</button></div></div><div id="brief"></div>
-<details id="reminders" hidden><summary>Evening reminders</summary>
-<form id="preferences">
+<div id="agenda" hidden></div><details id="reminders" hidden><summary>Evening reminders</summary>
+<div id="childAlerts"></div><form id="preferences">
 <p>Choose what to include in one daily reminder for tomorrow.</p>
 <label><input type="checkbox" name="events">Upcoming events</label>
 <label><input type="checkbox" name="tasks">Deadlines, homework and fees</label>
@@ -218,8 +234,9 @@ $('login').onsubmit=action(async()=>{
 $('logout').onclick=action(async()=>{try{await request('/api/'+kind+'/logout','POST')}finally{location.reload()}})
 $('assign').onsubmit=action(async()=>{
  const v=fields('assign');v.remove=!!v.remove
- if(v.remove&&!confirm('Remove access and permanently erase receipts, reports and meeting notes for this class?'))return
- await request(api+'/groups','POST',v);await refresh();return 'Membership updated.'
+ if(v.remove&&!confirm('Remove access and erase ALL child links, progress, reports and notes in this class?'))return
+ if(v.student&&!confirm('Roster checked? Link '+v.student+' ('+v.student_code+') in '+v.section+' to '+v.username+'?'))return
+ await request(api+'/groups','POST',v);$('assign').reset();await refresh();return 'Membership updated.'
 })
 $('upload').onsubmit=action(async()=>{
  const data=await request(api+'/preview','POST',new FormData($('upload')))
@@ -289,6 +306,7 @@ function schoolDays(){
 }
 
 function showBrief(items,{today,tomorrow}=schoolDays()){
+ drawCalendar(items)
  const brief=$('brief')
  brief.replaceChildren()
  if(!items.length){
@@ -303,7 +321,7 @@ function showBrief(items,{today,tomorrow}=schoolDays()){
  banner.append(illustration('sun'))
  add(banner,'small',today+' · India')
  add(banner,'h2','Daily briefing')
- const unread=items.filter(n=>!n.acknowledged).length
+ const unread=new Set(items.filter(n=>!n.acknowledged).map(n=>n.id)).size
  add(banner,'div',unread?unread+' awaiting acknowledgement':'All notices acknowledged')
 
  // Combine an event and its checklist only for the same notice and date.
@@ -320,7 +338,7 @@ function showBrief(items,{today,tomorrow}=schoolDays()){
   row.className=date<today?'reminder late':'reminder'
   const when=date<today?'Overdue · '+date:date===today?'Today':'Tomorrow'
   const kind=event?(tasks.length?'Event & tasks due':'Event'):'Tasks due'
-  add(row,'small',[when,kind,n.section].join(' · '))
+  add(row,'small',[when,kind,who(n)].join(' · '))
   add(row,'strong',n.title)
   add(row,'small','Circular #'+n.id)
   if(tasks.length){
@@ -335,7 +353,7 @@ function showBrief(items,{today,tomorrow}=schoolDays()){
  for(const n of future.slice(0,3)){
   const next=add(panel,'div','')
   next.className='nextEvent'
-  add(next,'small','Upcoming · '+n.event_date+' · '+n.section+' · Circular #'+n.id)
+  add(next,'small','Upcoming · '+n.event_date+' · '+who(n)+' · Circular #'+n.id)
   add(next,'div',n.title)
  }
 }
@@ -348,7 +366,7 @@ function showBags(items){
   const box=add(root,'article','')
   const banner=add(box,'div','');banner.className='hero'
   banner.append(illustration('bag'))
-  add(banner,'small',n.section+' · '+n.bring_on+' · '+n.title)
+  add(banner,'small',who(n)+' · '+n.bring_on+' · '+n.title)
   add(banner,'h2',n.bring_on===tomorrow?'Tomorrow’s bag':n.bring_on===today?'Today’s bag':'Upcoming packing list')
   const status=add(banner,'div',''),bar=add(banner,'progress','');bar.max=n.bag.length;bar.setAttribute('aria-label','Items packed')
   const boxes=n.bag.map((t,i)=>{
@@ -362,22 +380,28 @@ function showBags(items){
   update()
   add(box,'button','Save packing list').onclick=action(async()=>{
    const packed=boxes.flatMap((b,i)=>b.checked?[i]:[])
-   await request(api+'/'+n.id+'/bag','PUT',{packed})
+   await request(api+'/'+n.id+'/bag','PUT',{packed,child:n.child})
    n.packed=packed
-   showBrief(items)
+   if(items===familyNotices)showBrief(items)
    return 'Packing list saved.'
   })
  }
 }
 async function refresh(){
- const parent=role==='parent',items=await request(api+(parent?'/mine':'/staff'))
- await loadFamily(items)
+ if(loadingFamily)return
+ loadingFamily=true
+ try{await renderFeed()}finally{loadingFamily=false}
+}
+async function renderFeed(){
+ const parent=role==='parent',data=await request(api+(parent?'/dashboard':'/staff'))
+ await loadFamily(data)
+ const items=parent?familyNotices:data
  if(parent)showBags(items)
  const root=$('cards');root.replaceChildren()
  if(!items.length)add(root,'article','No circulars yet.').className='emptyInbox'
  for(const n of items){
  const card=add(root,'article','')
- add(card,'small','#'+n.id+' · '+n.section+' · '+(n.published?'Published':'Draft')+(n.replaces?' · Updates #'+n.replaces:''))
+ add(card,'small','#'+n.id+' · '+who(n)+' · '+(n.published?'Published':'Draft')+(n.replaces?' · Updates #'+n.replaces:''))
  add(card,'h2',n.title).className='noticeTitle'
  if(n.deadline)add(card,'p','Due '+n.deadline)
  if(n.event_date)add(card,'p','Event · '+n.event_date)
@@ -411,17 +435,20 @@ async function refresh(){
  const boxes=n.tasks.map((t,i)=>{const l=add(card,'label',t),b=document.createElement('input');b.type='checkbox';b.checked=n.done.includes(i);l.prepend(b);return b})
  const save=async acknowledge=>{
   const done=boxes.flatMap((b,i)=>b.checked?[i]:[])
-  await request(api+'/'+n.id+'/progress','PUT',{done,acknowledge})
+  await request(api+'/'+n.id+'/progress','PUT',{done,acknowledge,child:n.child})
   n.done=done;n.acknowledged=n.acknowledged||acknowledge
   if(boxes.length)card.querySelector('progress').value=done.length
-  if(acknowledge)ackButton.replaceWith(document.createTextNode('✓ Acknowledged'))
-  showBrief(items)
+  if(acknowledge&&items===familyNotices){
+   for(const copy of items)if(copy.id===n.id)copy.acknowledged=true
+   for(const button of root.querySelectorAll('[data-ack="'+n.id+'"]'))button.replaceWith(document.createTextNode('✓ Acknowledged'))
+  }
+  if(items===familyNotices)showBrief(items)
   return 'Saved.'
  }
  let ackButton
  if(boxes.length)add(card,'button','Save checklist').onclick=action(()=>save(false))
  if(n.acknowledged)add(card,'p','✓ Acknowledged')
- else {ackButton=add(card,'button','Acknowledge notice');ackButton.onclick=action(()=>save(true))}
+ else {ackButton=add(card,'button','Acknowledge notice');ackButton.dataset.ack=n.id;ackButton.onclick=action(()=>save(true))}
  if(n.deadline){const b=add(card,'button','Download calendar reminder');b.className='alt';b.onclick=()=>calendar(n)}
  }
 }

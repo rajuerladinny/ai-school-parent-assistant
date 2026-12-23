@@ -1,5 +1,5 @@
 """One evening digest per family, channel and Indian school day."""
-import json
+from . import children
 from datetime import timedelta
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -40,21 +40,17 @@ def save(c, user, prefs):
 def upcoming(c, school, parent, prefs, today):
     tomorrow = (today + timedelta(days=1)).isoformat()
     reminders = []
-    rows = c.execute("""SELECT n.id,n.body,r.done,r.packed FROM circular_receipts r
-        JOIN circulars n ON r.notice=n.id
-        JOIN circular_groups g ON g.school=n.school AND g.section=n.section AND g.parent=r.parent
-        WHERE n.school=? AND r.parent=? AND n.published IS NOT NULL AND n.retired=0
-        ORDER BY n.id""", (school, parent))
-    for row in rows:
-        n = json.loads(row["body"])
+    for n in children.items(c, school, parent):
+        if not n["alerts"]:
+            continue
         kinds = []
         if prefs.events and n.get("event_date") == tomorrow:
             kinds.append("event")
         if prefs.tasks and n.get("deadline") == tomorrow and (
-                not n["tasks"] or len(json.loads(row["done"])) < len(n["tasks"])):
+                not n["tasks"] or len(n["done"]) < len(n["tasks"])):
             kinds.append("deadline")
-        if prefs.packing and n.get("bring_on") == tomorrow and len(json.loads(row["packed"])) < len(n["bag"]):
+        if prefs.packing and n.get("bring_on") == tomorrow and len(n["packed"]) < len(n["bag"]):
             kinds.append("packing")
         if kinds:
-            reminders.append((row["id"], kinds))
+            reminders.append((n["id"], kinds))
     return reminders

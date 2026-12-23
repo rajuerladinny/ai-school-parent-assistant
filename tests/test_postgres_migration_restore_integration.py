@@ -74,7 +74,7 @@ def test_sqlite_migration_can_adopt_version_history_without_changing_records(pop
         before = {table: connection.execute(f"SELECT * FROM {table}").fetchall() for table in TABLES}
     sequences = sequence_states(postgres_database)
     assert adopt_existing(postgres_database) == 2
-    assert upgrade(postgres_database) == 2  # Apply 003 and 004 after adopting the original baseline.
+    assert upgrade(postgres_database) == 3  # Apply 003 through 005 after adopting the original baseline.
     assert upgrade(postgres_database) == 0
     with psycopg.connect(postgres_database) as connection:
         assert {table: connection.execute(f"SELECT * FROM {table}").fetchall() for table in TABLES} == before

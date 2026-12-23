@@ -1,12 +1,99 @@
 // Family tools consume only the signed-in account's published notices and reports.
 let familyNotices=[], familyView='home'
+let profiles=[],selectedChild=null,loadingFamily=false
+function who(n){return [n.student,n.section].filter(Boolean).join(' · ')}
+function profile(){
+ return profiles.find(p=>p.id===selectedChild)
+}
+function drawProfiles(){
+ const root=$('profiles')
+ root.hidden=!profiles.length
+ root.replaceChildren()
+ if(!profiles.length)return
+ const options=[{id:null,student:'Everyone'},...profiles]
+ for(const p of options){
+  const button=add(root,'button','')
+  button.setAttribute('aria-pressed',String(p.id===selectedChild))
+  add(button,'span',p.id===null?String(profiles.length):Array.from(p.student)[0])
+  add(button,'strong',p.student)
+  add(button,'small',p.section||'Family')
+  button.onclick=action(async()=>{
+   if(loadingFamily||p.id===selectedChild)return
+   stopVoice()
+   const previous=selectedChild
+   selectedChild=p.id
+   try{await refresh()}catch(error){selectedChild=previous;throw error}
+   $('question').value=''
+   $('reportList').replaceChildren()
+   $('meetings').replaceChildren()
+   viewFamily(familyView)
+  })
+ }
+}
+function drawAlerts(){
+ const root=$('childAlerts')
+ root.replaceChildren()
+ if(!profiles.length)return
+ add(root,'h2','Include in family reminders')
+ add(root,'small','Changes save immediately. Choose delivery channels below.')
+ for(const p of profiles){
+  const label=add(root,'label',who(p))
+  const check=document.createElement('input')
+  check.type='checkbox'
+  check.checked=!!p.alerts
+  label.prepend(check)
+  check.onchange=async()=>{
+   check.disabled=true
+   try{
+    const result=await request(api+'/children/'+p.id+'/alerts','PUT',{enabled:check.checked})
+    p.alerts=result.enabled
+    $('msg').textContent='Reminder choice saved for '+p.student+'.'
+   }catch(error){check.checked=!!p.alerts;$('msg').textContent=error.message}
+   finally{check.disabled=false}
+  }
+ }
+}
+function drawCalendar(items){
+ const root=$('agenda')
+ root.replaceChildren()
+ if(!profiles.length)return
+ const today=schoolDays().today
+ const entries=[]
+ for(const n of items){
+  const dates=new Map()
+  function record(date,kind){
+   if(!date||date<today)return
+   if(!dates.has(date))dates.set(date,[])
+   dates.get(date).push(kind)
+  }
+  record(n.event_date,'Event')
+  if(!n.tasks.length||n.done.length<n.tasks.length)record(n.deadline,'Due')
+  if(n.bag?.length>n.packed.length)record(n.bring_on,'Pack')
+  for(const [date,kinds] of dates)entries.push({date,n,kinds})
+ }
+ const box=add(root,'details','')
+ box.open=true
+ add(box,'summary',(profile()?profile().student+'’s calendar':'Family calendar')+' · '+entries.length)
+ if(!entries.length)add(box,'p','No upcoming dates from school.')
+ for(const {date,n,kinds} of entries.sort((a,b)=>a.date.localeCompare(b.date))){
+  const line=add(box,'div','')
+  line.className='dateRow'
+  const day=add(line,'time',new Date(date+'T00:00:00Z').toLocaleDateString('en-IN',
+   {day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}))
+  day.dateTime=date
+  const detail=add(line,'div','')
+  add(detail,'small',who(n)+' · '+kinds.join(' + '))
+  add(detail,'strong',n.title)
+  add(detail,'small','Circular #'+n.id)
+ }
+}
 function viewFamily(view){
  if(familyView==='voice')stopVoice()
  familyView=view
  for(const button of $('familyTabs').children)button.setAttribute('aria-pressed',button.dataset.view===view)
  for(const key of ['catchup','results','meeting','voice'])$(key).hidden=key!==view
  $('feed').hidden=!['home','inbox'].includes(view)
- for(const key of ['brief','bags','reminders'])$(key).hidden=view!=='home'
+ for(const key of ['brief','bags','reminders','agenda'])$(key).hidden=view!=='home'
  $('heading').textContent=view==='home'?'School updates':'My circulars'
  if(view==='results'||view==='meeting')refreshReports().catch(e=>$('msg').textContent=e.message)
 }
@@ -36,9 +123,13 @@ function setupFamily(){
 }
 async function loadFamily(items){
  if(role==='parent'){
-  familyNotices=items
+  const prefs=await request(api+"/reminders")
+  profiles=items.children
+  if(!profile())selectedChild=null
+  familyNotices=items.items.filter(n=>selectedChild===null||n.child===selectedChild)
+  drawProfiles()
+  drawAlerts()
   suggestTopics()
-  const prefs=await request(api+'/reminders')
   for(const [name,value] of Object.entries(prefs)){
    const field=$('preferences').elements.namedItem(name)
    if(name==='hour')field.value=String(value)
@@ -65,7 +156,7 @@ function buildPlan(){
   const card=add(root,'article','')
   add(card,'small','CATCH-UP DAY '+(++i)+' · '+date)
   for(const n of days.get(date)){
-   add(card,'h2',n.title+' · '+n.section)
+   add(card,'h2',n.title+' · '+who(n))
    add(card,'pre',n.lesson||n.source)
    if(n.deadline)add(card,'small','Deadline · '+n.deadline)
    n.tasks.forEach((task,j)=>add(card,'p',(n.done.includes(j)?'✓ ':'• ')+task))
@@ -86,7 +177,10 @@ async function sendReport(){
  return 'Report card sent.'
 }
 async function refreshReports(){
- const data=await request(api+'/reports')
+ const target=profile()
+ const reports=await request(api+'/reports')
+ if(target!==profile())return
+ const data=reports.filter(r=>!target||(r.section===target.section&&r.student===target.student))
  for(const key of ['reportList','meetings']){
   $(key).replaceChildren()
   if(!data.length)add($(key),'article','No report cards yet. Your school can publish one for your family.')
@@ -159,11 +253,11 @@ function suggestTopics(){
  const current=familyNotices.filter(n=>!n.event_date||n.event_date>=today)
  for(const n of (current.length?current:familyNotices).slice(0,3)){
   const prompt=$('locale').value==='en-IN'&&n.event_date?'When is '+n.title+'?':n.title
-  const button=add(root,'button',prompt+' · '+n.section)
+  const button=add(root,'button',prompt+' · '+who(n))
   button.className='alt'
   button.onclick=()=>{
    $('question').value=prompt
-   ask(n.id)
+   ask(n.id,n.child)
   }
  }
 }
@@ -266,7 +360,7 @@ const voiceTerms={
  'hi-IN':['Hindi','कब','अंतिम','बैग','है','की','का','तारीख','में','क्या'],
  'ta-IN':['Tamil','எப்போது','கெடு','பை']
 }
-function ask(selectedId){
+function ask(selectedId,child){
  stopVoice()
  const root=$('answer');root.replaceChildren()
  const lang=$('locale').value
@@ -277,7 +371,7 @@ function ask(selectedId){
  const terms=new Set(tokens(text).filter(t=>![when,due,bag,...stop].map(x=>x.toLowerCase()).includes(t)))
  const matches=[]
  for(const n of familyNotices){
-  if(selectedId!==undefined&&n.id!==selectedId)continue
+  if(selectedId!==undefined&&(n.id!==selectedId||n.child!==child))continue
   const [label,...lines]=(n.translation||'').split(/\r?\n/)
   const translation=label.trim()===language?lines.join('\n').trim():''
   const content=translation||n.source
@@ -291,7 +385,7 @@ function ask(selectedId){
  if(!matches.length)add(root,'p','I couldn’t find a matching announcement in your school circulars. Try a notice title or check with your teacher.')
  for(const m of matches.slice(0,3)){
   const card=add(root,'article','')
-  add(card,'small','Circular #'+m.n.id+' · '+m.n.section)
+  add(card,'small','Circular #'+m.n.id+' · '+who(m.n))
   add(card,'h2',m.n.title)
   if(m.fact)add(card,'p',m.fact)
   const code=m.translation?lang:originalLanguage(m.content)

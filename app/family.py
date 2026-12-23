@@ -23,6 +23,7 @@ class Report(BaseModel):
     username: Label
     section: str = Field(pattern=r"^[a-zA-Z0-9-]{1,20}$")
     student: Label
+    student_code: str = Field(default="", max_length=40)
     term: Label
     assessed: date
     marks: list[Mark] = Field(min_length=1, max_length=15)
@@ -94,6 +95,15 @@ def install(routes, db, *, postgres=False):
         with db() as c:
             user = staff_auth.principal(c, authorization, ("school_admin",))
             section = item.section.upper()
+            links = c.execute("""SELECT s.student,s.student_code FROM family_children s
+                JOIN parent_accounts p ON p.id=s.parent AND p.school_id=s.school
+                WHERE s.school=? AND s.section=? AND p.username=?""",
+                (user["school_id"], section, item.username.lower())).fetchall()
+            if (links or item.student_code) and not any(
+                r["student"] == item.student and r["student_code"] == item.student_code.strip().upper()
+                for r in links
+            ):
+                raise HTTPException(409, "Check the linked student name, code and class.")
             row = c.execute("""INSERT INTO family_reports
                 (school,parent,section,student,term,assessed,marks,author)
                 SELECT g.school,p.id,g.section,?,?,?,?,? FROM circular_groups g

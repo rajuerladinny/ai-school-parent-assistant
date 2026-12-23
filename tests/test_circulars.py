@@ -98,6 +98,56 @@ class CircularFlow(unittest.TestCase):
         with main.db() as c:
             self.assertFalse(upcoming(c, 1, 1, Preferences(), today.date()))
 
+    def test_sibling_dashboard(self):
+        from datetime import date
+        from app.reminders import Preferences, upcoming
+
+        link = dict(username="family", section="5A", student="Aanya", student_code="S-1")
+        self.call("POST", "groups", self.teacher, 403, json=link)
+        self.call("POST", "groups", self.parent, 401, json=link)
+        other_admin = self.account("eastadmin", "school_admin", 2)
+        self.call("POST", "groups", other_admin, 404, json=link)
+        self.call("POST", "groups", self.admin, json=link)
+        self.call("POST", "groups", self.admin, 409, json=dict(link, section="6B"))
+        self.call("POST", "groups", self.admin, json=dict(link, student="Ira", student_code="S-2"))
+        self.call("POST", "groups", self.admin, json=dict(link, section="2B", student="Arun", student_code="S-3"))
+        self.call("POST", "groups", self.admin, json=dict(link, username="second", student="Zoe", student_code="S-4"))
+        for i, section in enumerate(["5A", "2B"], 1):
+            notice = dict(self.body, section=section, title=section+" Maths exam",
+                          bag=["Pencil"], bring_on=self.body["deadline"])
+            self.call("POST", "drafts", self.teacher, 201, json=notice)
+            self.call("POST", f"{i}/publish", self.admin)
+        def board(headers):
+            return self.call("GET", "dashboard", headers)
+        ids = {s["student"]: s["id"] for s in board(self.parent)["children"]}
+        self.assertEqual(set(ids), {"Aanya", "Ira", "Arun"})
+        self.assertEqual([x["student"] for x in board(self.other)["items"]], ["Zoe"])
+        done = dict(child=ids["Aanya"], done=[0], acknowledge=True)
+        self.call("PUT", "1/progress", self.other, 404, json=done)
+        self.call("PUT", "2/progress", self.parent, 404, json=done)
+        self.call("PUT", "1/progress", self.parent, 409, json=dict(done=[0]))
+        self.call("PUT", "1/progress", self.parent, json=done)
+        self.call("PUT", "1/bag", self.parent, json=dict(child=ids["Aanya"], packed=[0]))
+        rows = {x["student"]: x for x in board(self.parent)["items"]}
+        self.assertEqual(rows["Aanya"]["done"], [0])
+        self.assertEqual(rows["Aanya"]["packed"], [0])
+        self.assertTrue(rows["Ira"]["acknowledged"])
+        self.assertFalse(rows["Ira"]["done"] or rows["Ira"]["packed"])
+        for name in ["Ira", "Arun"]:
+            path = f"children/{ids[name]}/alerts"
+            self.call("PUT", path, self.other, 404, json=dict(enabled=False))
+            self.call("PUT", path, self.parent, json=dict(enabled=False))
+        with main.db() as c:
+            self.assertFalse(upcoming(c, 1, 1, Preferences(), date(2027, 1, 14)))
+        report = dict(username="family", section="5A", student="Aanya", term="T1",
+                      assessed="2027-01-01", marks=[dict(subject="Maths", score=90)])
+        self.call("POST", "reports", self.admin, 409, json=dict(report, student_code="S-2"))
+        self.call("POST", "reports", self.admin, 201, json=dict(report, student_code="S-1"))
+        self.call("POST", "groups", self.admin, json=dict(username="family", section="5A", remove=True))
+        self.assertEqual([x["student"] for x in board(self.parent)["children"]], ["Arun"])
+        self.assertFalse(self.call("GET", "reports", self.parent))
+        self.assertEqual(len(board(self.other)["children"]), 1)
+
     def test_publication(self):
         other_admin = self.account("another", "school_admin", 2)
         group = dict(username="family", section="5A")
