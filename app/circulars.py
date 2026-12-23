@@ -105,9 +105,9 @@ class Progress(BaseModel):
     acknowledge: bool = False
 
 
-def router(db, *, postgres=False):
+def router(db, *, postgres=False, pilot_guard=None):
     def guard():
-        if not enabled(postgres):
+        if not (pilot_guard() if pilot_guard else enabled(postgres)):
             raise HTTPException(404)
 
     routes = APIRouter(dependencies=[Depends(guard)], tags=["circulars"])
@@ -128,6 +128,8 @@ def router(db, *, postgres=False):
         with db() as c:
             staff_auth.principal(c, authorization)
         if file and file.filename:
+            if pilot_guard:
+                raise HTTPException(403, "Text-only fictional pilot.")
             data = file.file.read(5 * 1024 * 1024 + 1)
             if len(data) > 5 * 1024 * 1024:
                 raise HTTPException(413, "Maximum file size is 5 MB.")
@@ -170,6 +172,11 @@ def router(db, *, postgres=False):
         with db() as c:
             user = staff_auth.principal(c, authorization)
             school = user["school_id"]
+            if pilot_guard and user["role"] == "staff":
+                if not c.execute("""SELECT 1 FROM pilot.assignments
+                       WHERE school=? AND teacher=? AND section=?""",
+                       (school, user["id"], item.section)).fetchone():
+                    raise HTTPException(403, "Class not assigned")
             payload = item.model_dump(mode="json")
             if not item.lesson:
                 del payload["lesson_date"], payload["lesson"]
