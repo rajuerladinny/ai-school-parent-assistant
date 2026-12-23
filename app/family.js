@@ -1,6 +1,7 @@
 // Family tools consume only the signed-in account's published notices and reports.
 let familyNotices=[], familyView='home'
 function viewFamily(view){
+ if(familyView==='voice')stopVoice()
  familyView=view
  for(const button of $('familyTabs').children)button.setAttribute('aria-pressed',button.dataset.view===view)
  for(const key of ['catchup','results','meeting','voice'])$(key).hidden=key!==view
@@ -16,7 +17,12 @@ function setupFamily(){
  if(role!=='parent')return
  for(const button of $('familyTabs').children)button.onclick=() => viewFamily(button.dataset.view)
  $('absence').onsubmit=action(buildPlan)
- $('listen').onclick=action(listen)
+ $('listen').onclick=listen
+ $('stopVoice').onclick=stopVoice
+ $('locale').onchange=languageChanged
+ $('question').oninput=()=>{stopVoice();$('answer').replaceChildren()}
+ window.addEventListener('pagehide',stopVoice)
+ languageChanged()
  $('ask').onclick=action(ask)
  $('question').onkeydown=e=>{if(e.key==='Enter')$('ask').click()}
  viewFamily('home')
@@ -122,31 +128,111 @@ function showInsights(data){
  }
 }
 
-async function listen(){
- const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition
- if(!Recognition||!('processLocally' in Recognition.prototype)){
-  throw Error('On-device speech is unavailable. Type the question instead.')
+const questionExamples={
+ 'en-IN':'When is Sports Day?', 'kn-IN':'ಕ್ರೀಡಾ ದಿನ ಯಾವಾಗ?',
+ 'te-IN':'క్రీడా దినోత్సవం ఎప్పుడు?', 'hi-IN':'खेल दिवस कब है?',
+ 'ta-IN':'விளையாட்டு நாள் எப்போது?'
+}
+let recording=null,reading=null
+function stopVoice(){
+ const engine=recording
+ recording=null
+ if(engine)engine.abort()
+ if(reading){
+  reading=null
+  window.speechSynthesis?.cancel()
  }
- const engine=new Recognition()
- engine.lang=$('locale').value;engine.processLocally=true
- if(engine.processLocally!==true)throw Error('Use the keyboard on this device.')
- $('msg').textContent='Listening…'
- await new Promise((resolve,reject)=>{
-  engine.onresult=e=>{$('question').value=e.results[0][0].transcript;resolve()}
-  engine.onerror=()=>reject(Error('Check the microphone permission and local language pack, or type your question.'))
-  engine.onend=()=>resolve()
+ $('listen').disabled=false
+ $('stopVoice').hidden=true
+ $('voiceStatus').textContent=''
+}
+function languageChanged(){
+ stopVoice()
+ $('answer').replaceChildren()
+ const lang=$('locale').value
+ $('question').lang=lang
+ $('question').placeholder=questionExamples[lang]
+}
+function listen(){
+ stopVoice()
+ const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition
+ const status=$('voiceStatus')
+ const fallback='On-device speech unavailable. Type your question or check the local language pack and microphone permission.'
+ try{
+  if(!Recognition||!('processLocally' in Recognition.prototype))throw Error()
+  const engine=new Recognition()
+  engine.lang=$('locale').value
+  engine.processLocally=true
+  if(engine.processLocally!==true)throw Error()
+  recording=engine
+  $('listen').disabled=true
+  $('stopVoice').hidden=false
+  status.textContent='Listening…'
+  const finish=(message,transcript)=>{
+   if(recording!==engine)return
+   recording=null
+   $('listen').disabled=false
+   $('stopVoice').hidden=true
+   if(transcript){
+    $('question').value=transcript
+    $('answer').replaceChildren()
+   }
+   status.textContent=message
+  }
+  engine.onresult=e=>{
+   const text=e.results[0]?.[0]?.transcript?.trim()
+   if(!text||text.length>300)return finish('Try a shorter question or type it below.')
+   finish('Review your question, then search.',text)
+  }
+  engine.onerror=()=>finish(fallback)
+  engine.onend=()=>finish('No speech detected. Try again or type your question.')
   engine.start()
- })
- return 'Review your question, then search.'
+ }catch{
+  recording=null
+  $('listen').disabled=false
+  $('stopVoice').hidden=true
+  status.textContent=fallback
+ }
+}
+function readAnswer(code,text){
+ stopVoice()
+ const status=$('voiceStatus')
+ const synth=window.speechSynthesis
+ const voice=synth?.getVoices().find(v=>v.localService&&v.lang.split(/[-_]/)[0].toLowerCase()===code.slice(0,2))
+ if(!voice||!window.SpeechSynthesisUtterance){
+  status.textContent='No local voice available for this language. You can still read the answer.'
+  return
+ }
+ const utterance=new SpeechSynthesisUtterance(text)
+ utterance.lang=code
+ utterance.voice=voice
+ reading=utterance
+ $('stopVoice').hidden=false
+ status.textContent='Reading aloud…'
+ const finish=message=>{
+  if(reading!==utterance)return
+  reading=null
+  $('stopVoice').hidden=true
+  status.textContent=message
+ }
+ utterance.onend=()=>finish('')
+ utterance.onerror=()=>finish('Unable to read aloud. Check the local voice pack.')
+ try{synth.speak(utterance)}catch{utterance.onerror()}
+}
+function originalLanguage(text){
+ const scripts=[['kn-IN',/\p{Script=Kannada}/gu],['te-IN',/\p{Script=Telugu}/gu],
+  ['hi-IN',/\p{Script=Devanagari}/gu],['ta-IN',/\p{Script=Tamil}/gu],['en-IN',/\p{Script=Latin}/gu]]
+ return scripts.map(([locale,re])=>[locale,(text.match(re)||[]).length]).sort((a,b)=>b[1]-a[1])[0][0]
 }
 const voiceTerms={
  'en-IN':['English','when','deadline','bag','What','is','the','for','my','on','are','to','do','i','a','of','please','school'],
- 'te-IN':['Telugu','ఎప్పుడు','గడువు','బ్యాగ్'],
- 'kn-IN':['Kannada','ಯಾವಾಗ','ಗಡುವು','ಚೀಲ'],
- 'hi-IN':['Hindi','कब','अंतिम','बैग'],
+ 'te-IN':['Telugu','ఎప్పుడు','గడువు','బ్యాగ్','ఏమిటి','ఏమి'],
+ 'kn-IN':['Kannada','ಯಾವಾಗ','ಗಡುವು','ಚೀಲ','ಏನು','ಯಾವುದು'],
+ 'hi-IN':['Hindi','कब','अंतिम','बैग','है','की','का','तारीख','में','क्या'],
  'ta-IN':['Tamil','எப்போது','கெடு','பை']
 }
 function ask(){
+ stopVoice()
  const root=$('answer');root.replaceChildren()
  const lang=$('locale').value
  const [language,when,due,bag,...stop]=voiceTerms[lang]
@@ -156,9 +242,10 @@ function ask(){
  const terms=new Set(tokens(text).filter(t=>![when,due,bag,...stop].map(x=>x.toLowerCase()).includes(t)))
  const matches=[]
  for(const n of familyNotices){
-  const translation=n.translation?.startsWith(language+'\n')?n.translation.slice(language.length+1):''
+  const [label,...lines]=(n.translation||'').split(/\r?\n/)
+  const translation=label.trim()===language?lines.join('\n').trim():''
   const content=translation||n.source
-  const words=new Set(tokens(n.title+' '+content+' '+n.tasks.join(' ')))
+  const words=new Set(tokens(n.title+' '+n.source+' '+content+' '+n.tasks.join(' ')))
   const score=[...terms].filter(t=>words.has(t)).length
   const fact=text.includes(bag)?n.bag?.join(', '):text.includes(due)?n.deadline:text.includes(when)?n.event_date:null
   if(score||(!terms.size&&fact))matches.push({n,score,content,fact,translation})
@@ -170,15 +257,9 @@ function ask(){
   add(card,'small','Circular #'+m.n.id+' · '+m.n.section)
   add(card,'h2',m.n.title)
   if(m.fact)add(card,'p',m.fact)
-  add(card,'pre',m.content)
-  if(!m.translation&&lang!=='en-IN')add(card,'small','Showing the original notice. No approved translation in this language.')
-  add(card,'button','Read aloud').onclick=action(()=>{
-   const code=m.translation?lang:'en-IN'
-   const voice=window.speechSynthesis?.getVoices().find(v=>v.localService&&v.lang.startsWith(code.slice(0,2)))
-   if(!voice)throw Error('No local voice is installed for this language.')
-   speechSynthesis.cancel()
-   const utterance=new SpeechSynthesisUtterance([m.fact,m.content].filter(Boolean).join('. '))
-   utterance.lang=code;utterance.voice=voice;speechSynthesis.speak(utterance)
-  })
+  const code=m.translation?lang:originalLanguage(m.content)
+  add(card,'pre',m.content).lang=code
+  if(!m.translation&&lang!==code)add(card,'small','Showing the original notice. No approved translation in this language.')
+  add(card,'button','Read aloud').onclick=()=>readAnswer(code,[m.fact,m.content].filter(Boolean).join('. '))
  }
 }

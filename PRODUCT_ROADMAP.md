@@ -35,3 +35,9 @@ All eight flows are pilot implementations. The public demo and production gates 
 The pilot now includes illustrated family navigation, clearer report and packing progress, and a redesigned staff workspace. The daily briefing combines events and outstanding tasks from the same circular on the same date. Earlier deadlines, separate notices and separate sections remain distinct. Calendar exports and notification delivery are unchanged.
 
 Next milestone · M10 language and device validation. Test Kannada, Telugu and Hindi OCR against reviewed examples, check draft translations and verify speech recognition and typed fallback on a physical phone.
+
+## M10 · Multilingual circulars and voice
+
+The pilot suggests actions from common Kannada, Telugu and Hindi phrases. It withholds model translations with missing target script or mismatched numeric tokens. The family can review the transcript, stop audio, type questions without a microphone and read original notices without a published translation. See PROGRESS.md for the synthetic checks and outstanding device and language review.
+
+Before wider use, review real-world scan quality with fictional low-light and skewed documents, verify live model translations with fluent reviewers and check local speech on Android. Keep staff approval in place.

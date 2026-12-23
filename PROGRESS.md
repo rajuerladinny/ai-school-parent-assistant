@@ -58,3 +58,12 @@ Updated the family and staff screens with responsive navigation, inline illustra
 - Captured nine views in Chromium with fictional data. Mobile device speech, live translations and production activation remain outside this milestone.
 - All 14 local vector tests passed separately with deterministic embeddings.
 - The offline suite passed 241 tests including PostgreSQL mobile and restore checks, with four deprecation warnings. All 13 skips required Chroma and passed in the separate vector run above. Across both runs 254 distinct tests passed.
+
+## M10 · 23 December 2026
+
+- Ran python -m scripts.check_circular_languages with Playwright Chromium, Noto Sans Kannada, Telugu and Devanagari, and Tesseract with eng, kan, tel and hin language packs. Set TESSDATA_PREFIX if using a separate model directory and CHROMIUM_PATH for a custom Chromium. Each of three clean fictional PNG notices matched its reference text, date and water bottle task. This small sample does not establish accuracy on phone photos.
+- Seven focused circular tests and four language tests passed. Translation tests use simulated model replies. Ordered numeric tokens allow local decimal digits. Reformatting or reordering numbers can trigger manual review. Passing this check cannot establish meaning or completeness.
+- The SQLite mobile walkthrough passed. The browser test uses synthetic on-device recognition and synthesis callbacks, including cancellation, ignoring late results, missing voice and typed fallback. Hindi search uses a staff-entered translation. Telugu and Kannada callback tests use fictional browser fixtures.
+- With a configured local Ollama model, run SCHOOL_CIRCULAR_OLLAMA=1 python -m scripts.check_circular_languages --model. Have fluent reviewers check each draft against the event, date, required item and no-payment instruction. No live Ollama model was available here.
+- Physical Android test pending. Use a fictional family and an approved notice in each language. On the phone, select a language, speak the sample question and check the transcript before searching. Confirm the source, date, pronunciation and stop control. Repeat with microphone permission denied and a missing language pack. Confirm typed search still works. Never use real student records for this pilot.
+- Combined offline suite passed 258 tests including PostgreSQL mobile and restore checks and deterministic vector integration. No skips, three warnings. The separate live-model probe returned no drafts for any language because no local model was running.
