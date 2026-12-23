@@ -139,8 +139,11 @@ def walk(url):
                 page.click("#groups summary")
                 page.fill("#assign [name=username]", "family")
                 page.fill("#assign [name=section]", "5A")
-                page.click("#assign button")
-                page.wait_for_selector("text=Membership updated.")
+                with page.expect_response(lambda response: response.url.endswith("/api/circulars/groups")
+                                          and response.request.method == "POST") as update:
+                    page.click("#assign button")
+                assert update.value.ok, update.value.status
+                page.wait_for_selector('#msg:text-is("Membership updated.")')
                 page.click("#insightBox summary")
                 page.wait_for_selector("text=0 parent escalations")
                 page.click("#reportBox summary")
