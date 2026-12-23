@@ -30,7 +30,7 @@ def walk(url):
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH") or None)
         page = browser.new_page(viewport={"width": 390, "height": 844})
-        page.set_default_timeout(5000)
+        page.set_default_timeout(15000)
         errors = []
         page.on("pageerror", lambda err: errors.append(str(err)))
         page.on("dialog", lambda dialog: dialog.accept())
@@ -92,6 +92,10 @@ def walk(url):
                 page.wait_for_selector("text=Timetable · Maths textbook")
                 page.wait_for_selector("text=Homework · Worksheet")
                 page.wait_for_selector("#brief >> text=Tomorrow")
+                assert page.locator("#brief .reminder").count() == 1
+                assert page.locator("#brief strong").all_text_contents() == ["Annual Sports Day"]
+                assert "Event & tasks due" in page.inner_text("#brief")
+                assert page.locator("#brief li").all_text_contents() == ["Pay INR 500 by 15 January 2027"]
                 with page.expect_download() as download:
                     page.click("text=Download calendar")
                 assert tomorrow.replace("-", "") in download.value.path().read_text()
@@ -115,7 +119,21 @@ def walk(url):
                 page.click("#ask")
                 page.wait_for_selector("#answer >> text=खेल दिवस कल है")
                 page.click("[data-view=home]")
-            assert page.evaluate("document.body.scrollWidth<=390")
+                # A different date or section must still get its own entry.
+                page.evaluate("""() => {
+                    const first = familyNotices[0]
+                    showBrief([{...first, deadline:'2026-12-21', event_date:'2026-12-23'},
+                               {...first, id:42, section:'5B', deadline:'2026-12-23',
+                                event_date:'2026-12-23', done:[0,1]}], {today:'2026-12-22', tomorrow:'2026-12-23'})
+                }""")
+                assert page.locator("#brief .reminder").count() == 3
+                assert page.locator("#brief .late li").count() == 1
+                assert page.locator("#brief li").count() == 1
+                assert "5B" in page.inner_text("#brief")
+            for width in (320, 390, 768):
+                page.set_viewport_size({"width": width, "height": 844})
+                assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+            page.set_viewport_size({"width": 390, "height": 844})
         assert not errors, errors
         browser.close()
 

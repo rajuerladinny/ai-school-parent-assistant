@@ -49,3 +49,12 @@ Preview checks reject oversized requests before form parsing. The maximum file i
 
 English OCR was tested with real synthetic PDF, PNG and JPEG files including a mixed page. Other language packs, live Ollama and physical audio are unverified.
 Local verification passed 254 tests with no failures or skips, including the PostgreSQL mobile workflow and backup restore. Three deprecation warnings remain.
+
+## M9 · 22 December 2026
+
+Updated the family and staff screens with responsive navigation, inline illustrations, labelled progress indicators and a compact daily briefing. A circular with an event and pending tasks on the same day appears once in the briefing. Outstanding tasks still appear after acknowledgement. Completed tasks disappear after saving. A different deadline retains its own reminder.
+
+- Seven focused circular tests passed. The SQLite Playwright walkthrough passed including the combined reminder, overdue and separate section examples, Hindi typed search and horizontal overflow checks on staff and parent pages at 320, 390 and 768 CSS pixels.
+- Captured nine views in Chromium with fictional data. Mobile device speech, live translations and production activation remain outside this milestone.
+- All 14 local vector tests passed separately with deterministic embeddings.
+- The offline suite passed 241 tests including PostgreSQL mobile and restore checks, with four deprecation warnings. All 13 skips required Chroma and passed in the separate vector run above. Across both runs 254 distinct tests passed.

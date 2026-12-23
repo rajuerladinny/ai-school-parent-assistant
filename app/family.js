@@ -76,6 +76,7 @@ async function refreshReports(){
   const card=add($('reportList'),'article','')
   add(card,'small',name)
   const hero=add(card,'div','');hero.className='hero'
+  hero.append(illustration('star'))
   add(hero,'div',r.average+'% overall').className='metric'
   add(hero,'small','Equal weight per subject')
   if(r.change!==null)add(hero,'p',(r.change>0?'+':'')+r.change+' points vs previous term')
@@ -101,7 +102,9 @@ async function refreshReports(){
 function showInsights(data){
  const root=$('metrics');root.replaceChildren()
  const card=add(root,'article','')
- add(card,'h2',data.questions+' parent escalations')
+ const total=add(card,'h2',data.questions+' parent escalations')
+ total.className='hero'
+ total.append(illustration('books'))
  add(card,'p',data.opened+' opened · '+data.acknowledged+' acknowledged · '+data.deliveries+' current deliveries')
  const topics=Object.entries(data.topics)
  for(const [name,count] of topics){
