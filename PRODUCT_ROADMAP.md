@@ -65,3 +65,13 @@ GitHub checks run on pull requests targeting main and pushes to main. Manual run
 ## M15 · Public interactive dashboard
 
 Demo mode opens the shared family UI at / with two fictional roles. Ask AI opens /chat. Admin publication, reports and family actions are simulated in memory, with no storage, file processing or outbound reminders. The authenticated pilot remains isolated. Test the public homepage with python -m scripts.smoke_showcase before release.
+
+## M16–M20 · Dashboard assistant
+
+| Step | Public demo experience | Limits |
+|---|---|---|
+| M16 | Open the same panel from either dashboard role or /chat. Expand on desktop or use full screen on phones. | The school portal remains accessible separately. History lives in this page only. |
+| M17 | Suggestions follow the current view. Profile and role changes clear chat. | Structured answers use fictional records locally. General questions use the existing school policy API. |
+| M18 | Review a revision plan, add a meeting question, set a demo reminder time or download a calendar entry. | Users import calendar files themselves. No delivery service is activated. |
+| M19 | Guided circular questions in English, Telugu, Kannada, Hindi and Tamil. | Speech depends on browser support. Missing school translations show the original. Free-form multilingual generation is outside this demo. |
+| M20 | Show a relevant task, packing item or unacknowledged circular and link to it. | Rules use the selected family, dates and saved progress. Dismissals last until reload. |

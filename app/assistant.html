@@ -30,6 +30,13 @@ body.aiFull{overflow:hidden}
 body.aiFull #assistant{inset:0;border:0;border-radius:0;width:100%;height:100dvh}
 @media(max-width:850px){#aiExpand{display:none}#assistant .aiHead{padding:10px}}
 @media(prefers-reduced-motion:no-preference){#assistant{animation:slideAI .2s ease-out}@keyframes slideAI{from{transform:translateX(35px);opacity:.3}}}
+#aiTip{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:linear-gradient(120deg,#e6f8f2,#fff);border:1px solid #b6e4d8;border-radius:18px;padding:14px;margin:12px 0}
+#aiTip>div{flex:1 1 230px;overflow-wrap:anywhere}
+#aiTip small,#aiTip strong{display:block}
+#aiTip small:first-child{font-weight:700;color:var(--teal)}
+#aiTip button{width:auto;font-size:14px;margin:0}
+[data-receipt]:focus{outline:3px solid var(--teal)}
+@media(max-width:1090px){body.aiDock .tabs{grid-template-columns:repeat(3,1fr)}}
 </style>
 <button id="askFloat" aria-controls="assistant"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M10 2Q11 11 20 12Q11 13 10 22Q9 13 0 12Q9 11 10 2M20 0Q20 4 24 4Q20 4 20 8Q20 4 16 4Q20 4 20 0"/></svg>Ask AI</button>
 <aside id="assistant" aria-label="School assistant" hidden>

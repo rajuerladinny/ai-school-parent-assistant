@@ -91,6 +91,7 @@
   stopMic()
   input.placeholder=languages[lang.value]?.[9]||'Ask about school…'
   syncContext()
+  thread.scrollTop=0
  }
  function translated(q){
   const code=lang.value,w=languages[code]
@@ -124,6 +125,7 @@
   const code=lang.value,text=row.textContent,synth=window.speechSynthesis
   if(!synth||!window.SpeechSynthesisUtterance)return
   const button=add(row,'button',languages[code]?.[8]||'Read aloud')
+  thread.scrollTop=thread.scrollHeight
   button.onclick=()=>{
    if(synth.speaking){synth.cancel();return}
    stopMic()
@@ -134,7 +136,57 @@
    synth.speak(utterance)
   }
  }
+ // Recalculate after a saved checklist, acknowledgement or bag change.
+ const hiddenTips=new Set()
+ const tip=document.createElement('section')
+ tip.id='aiTip'
+ tip.setAttribute('aria-label','Suggested next step')
+ $('brief').before(tip)
+ function suggest(){
+  tip.hidden=true
+  tip.replaceChildren()
+  if(role!=='parent'||familyView!=='home')return
+  const {today,tomorrow}=schoolDays()
+  const choices=[]
+  for(const n of familyNotices){
+   if(n.alerts===false)continue
+   const task=n.tasks.findIndex((_,i)=>!n.done.includes(i))
+   const pack=(n.bag||[]).filter((_,i)=>!n.packed.includes(i))
+   if(n.deadline&&n.deadline<=tomorrow&&task>=0){
+    const when=n.deadline<today?'Overdue':n.deadline===today?'Due today':'Due tomorrow'
+    choices.push({n,key:'task'+task,priority:n.deadline<=today?0:2,date:n.deadline,
+     title:when+' · '+n.tasks[task],target:'cards',label:'Review task'})
+   }
+   if(n.bring_on>=today&&n.bring_on<=tomorrow&&pack.length){
+    choices.push({n,key:'bag',priority:n.bring_on===today?1:3,date:n.bring_on,
+     title:(n.bring_on===today?'Pack today':'Pack for tomorrow')+' · '+pack[0]+(pack.length>1?' + '+(pack.length-1)+' more':''),
+     target:'bags',label:'Open packing list'})
+   }
+   if(!n.acknowledged)choices.push({n,key:'read',priority:4,date:n.published,
+    title:'Awaiting acknowledgement · '+n.title,target:'cards',label:'Review notice'})
+  }
+  const id=c=>[c.n.child,c.n.id,c.key].join('/')
+  const c=choices.sort((a,b)=>a.priority-b.priority||a.date.localeCompare(b.date)).find(c=>!hiddenTips.has(id(c)))
+  if(!c)return
+  tip.hidden=false
+  const info=add(tip,'div','')
+  add(info,'small','Suggested next step · '+who(c.n))
+  add(info,'strong',c.title)
+  add(info,'small','Circular #'+c.n.id+' · '+c.n.title)
+  add(tip,'button',c.label).onclick=()=>{
+   const target=$(c.target).querySelector('[data-receipt="'+c.n.id+'-'+c.n.child+'"]')
+   if(target){
+    target.tabIndex=-1
+    target.focus({preventScroll:true})
+    target.scrollIntoView({block:'center'})
+   }
+  }
+  const dismiss=add(tip,'button','Dismiss')
+  dismiss.className='alt'
+  dismiss.onclick=()=>{hiddenTips.add(id(c));suggest()}
+ }
  function syncContext(){
+  suggest()
   if(activeScope!==scope()){activeScope=scope();reset();return}
   const parent=role==='parent'
   $('aiScope').textContent=parent?[(profile()?who(profile()):'Everyone'),views[familyView]].join(' · '):'School office'
@@ -157,7 +209,7 @@
  }
  // Profile changes rebuild the selector, and tabs update aria-pressed.
  const observer=new MutationObserver(syncContext)
- for(const id of ['profiles','familyTabs','tryParent','tryAdmin','cards'])
+ for(const id of ['profiles','familyTabs','tryParent','tryAdmin','cards','brief'])
   observer.observe($(id),{childList:true,attributes:true,attributeFilter:['aria-pressed'],subtree:true})
  function reportData(){
   const child=profile()
@@ -238,7 +290,7 @@
    return (/teacher|meeting/.test(q)?r.meeting.questions.join('\n')||'No saved questions.':
     'Strongest subject · '+r.strongest+'\nLowest score · '+low.subject+' ('+low.score+'%)\n'+r.practice)+'\nSource · '+r.student+' · '+r.term+' · '+r.assessed
   }
-  const category=/pack|tomorrow.s bag/.test(q)?'pack':/miss.*yesterday|yesterday.*lesson/.test(q)?'lesson':
+  const category=/pack|tomorrow.s bag|prepare for tomorrow|bring tomorrow/.test(q)?'pack':/miss.*yesterday|yesterday.*lesson/.test(q)?'lesson':
    /tasks? (are )?due|pending tasks/.test(q)?'tasks':/upcoming events|events tomorrow/.test(q)?'events':
    /summari[sz]e.*circular|my circulars/.test(q)?'summary':null
   if(!category)return null
@@ -252,7 +304,7 @@
     const tasks=n.tasks.filter((_,i)=>!n.done.includes(i))
     if(tasks.length)result=n.deadline+' · '+tasks.join(', ')
    }
-   if(category==='summary')result=n.source.split('\n')[0].slice(0,220)
+   if(category==='summary')result=[n.source.slice(0,160),n.deadline?'Due '+n.deadline:'',n.tasks.join(' · ')].filter(Boolean).join('\n')
    if(result)lines.push(who(n)+' · '+n.title+' (#'+n.id+')\n'+result)
   }
   return lines.join('\n\n')||'No matching details in the selected circulars.'
@@ -284,6 +336,10 @@
   if(actions(q))return
   const local=localAnswer(q)
   if(local!==null){speakable(bubble(local));return}
+  if(profiles.some(p=>q.toLowerCase().includes(p.student.toLowerCase()))||/report|my child.s (marks|grades)|my (marks|grades)/i.test(q)){
+   bubble('Choose a child and use the report or circular suggestions. Please leave names and personal details out of school policy questions.')
+   return
+  }
   const row=bubble('Checking school information…')
   const controller=pending=new AbortController()
   $('aiSend').disabled=true
