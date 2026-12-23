@@ -47,3 +47,9 @@ Before wider use, review real-world scan quality with fictional low-light and sk
 The pilot suggests questions from the family's published notices, distinguishes an empty inbox from completed work and displays upcoming events with circular numbers. Each family can choose an evening hour, topics and delivery channels. Tomorrow's dated tasks, events and incomplete packing lists share one reminder per channel. Acknowledgement alone does not clear tasks. A checklist cannot verify payment or formal consent.
 
 Before enabling external delivery, provision verified test contacts, review consent, configure approved providers and test a scheduled run with fictional data. Live delivery, provider receipts and production scheduling remain pending. M12 covers multiple children per parent, including verified student links and separate timelines.
+
+## M12 · Multi-child family dashboard
+
+A school administrator confirms the roster before linking a student name and school code to a family and class. Everyone combines the household's published updates in a daily briefing and dated agenda. Individual views filter homework, exams, packing, catch-up, search, reports and meetings. Child checklists are independent even for the same section. Opening and acknowledging a circular remain shared family actions. A family can exclude individual children from the evening digest.
+
+The pilot supports one school per parent account. Student links are entered manually, with no automated student information system verification. The calendar is an agenda of dates supplied by staff. Standalone homework and exam feeds are outside this version. M13 covers privacy review and release readiness.

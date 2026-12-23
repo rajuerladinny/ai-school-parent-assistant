@@ -80,6 +80,45 @@ def check_local_speech(page):
     assert page.get_attribute("#answer pre", "lang") == "en-IN"
 
 
+def check_siblings(url, page, tomorrow):
+    with httpx.Client(base_url=url, trust_env=False) as client:
+        token = client.post("/api/staff-auth/login", json={
+            "username": "director", "password": "Fictional#12345"}).raise_for_status().json()["access_token"]
+        client.headers["Authorization"] = "Bearer " + token
+        base = "/api/circulars/"
+        for student, code, section in [("Aanya", "S1", "5A"), ("Arun", "S2", "2B")]:
+            client.post(base + "groups", json=dict(username="family", student=student,
+                        student_code=code, section=section)).raise_for_status()
+        client.post(base + "reports", json=dict(username="family", student="Arun", student_code="S2",
+                    section="2B", term="Term 1", assessed="2026-12-01",
+                    marks=[dict(subject="Maths", score=89, topic="Addition")])).raise_for_status()
+        client.post(base + "drafts", json=dict(section="2B", title="Maths quiz",
+                    source="Finish page 12 before the quiz.", tasks=["Finish page 12"],
+                    deadline=tomorrow, event_date=tomorrow, bring_on=tomorrow,
+                    bag=["Pencil case", "Maths workbook"])).raise_for_status()
+        draft = next(n for n in client.get(base + "staff").raise_for_status().json() if not n["published"])
+        client.post(base + str(draft["id"]) + "/publish", headers={"If-Match": draft["digest"]}).raise_for_status()
+    page.click("#refresh")
+    page.wait_for_selector("#profiles button:has-text('Arun')")
+    page.wait_for_selector("#agenda .dateRow:nth-of-type(2)")
+    assert "Aanya" in page.inner_text("#brief") and "Arun" in page.inner_text("#brief")
+    page.click("#profiles button:has-text('Arun')")
+    page.wait_for_selector("#profiles button[aria-pressed=true]:has-text('Arun')")
+    assert "Aanya" not in page.inner_text("#brief")
+    assert page.locator("#agenda .dateRow").count() == 1
+    assert "Maths quiz" in page.inner_text("#agenda")
+    page.click("[data-view=results]")
+    page.wait_for_selector("#reportList >> text=89% overall")
+    assert "Aanya" not in page.inner_text("#reportList")
+    page.click("#profiles button:has-text('Aanya')")
+    page.wait_for_selector("#reportList >> text=84% overall")
+    assert "Arun" not in page.inner_text("#reportList")
+    page.click("[data-view=home]")
+    page.wait_for_selector("#bags >> text=1 of 4 packed")
+    page.click("#profiles button:has-text('Everyone')")
+    page.wait_for_selector("#agenda .dateRow:nth-of-type(2)")
+
+
 def walk(url):
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH") or None)
@@ -212,6 +251,7 @@ def walk(url):
                 assert page.locator("#brief .late li").count() == 1
                 assert page.locator("#brief li").count() == 1
                 assert "5B" in page.inner_text("#brief")
+                check_siblings(url, page, tomorrow)
             for width in (320, 390, 768):
                 page.set_viewport_size({"width": width, "height": 844})
                 assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")

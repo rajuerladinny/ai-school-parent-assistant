@@ -24,7 +24,7 @@ def test_adoption_preserves_all_data_and_sequence_state(postgres_database):
     before = snapshot()
     assert adopt_existing(dsn) == 2
     assert snapshot() == before
-    assert migrate(dsn) == 2
+    assert migrate(dsn) == 3
     assert migrate(dsn) == 0
     with pytest.raises(RuntimeError, match="history already exists"):
         adopt_existing(dsn)
@@ -65,13 +65,13 @@ def test_fresh_migration_is_repeatable_and_valid(postgres_empty_database):
     from scripts.postgres_bootstrap import validate
 
     dsn = postgres_empty_database
-    assert migrate(dsn) == 4
+    assert migrate(dsn) == 5
     assert migrate(dsn) == 0
     assert validate(dsn)
     with psycopg.connect(dsn) as connection:
         assert connection.execute(
             "SELECT version FROM school_schema_migrations ORDER BY version"
-        ).fetchall() == [("001",), ("002",), ("003",), ("004",)]
+        ).fetchall() == [("001",), ("002",), ("003",), ("004",), ("005",)]
 
 
 def test_migration_failure_rolls_back_schema_and_ledger(postgres_empty_database, tmp_path):
@@ -79,14 +79,14 @@ def test_migration_failure_rolls_back_schema_and_ledger(postgres_empty_database,
 
     for path in DIRECTORY.glob("*.sql"):
         shutil.copyfile(path, tmp_path / path.name)
-    (tmp_path / "005_failure.sql").write_text(
+    (tmp_path / "006_failure.sql").write_text(
         "CREATE TABLE rollback_probe(id INT); SELECT * FROM nonexistent_probe;", encoding="utf-8"
     )
     with pytest.raises(psycopg.errors.UndefinedTable):
         migrate(postgres_empty_database, tmp_path)
     with psycopg.connect(postgres_empty_database) as connection:
         assert connection.execute("SELECT COUNT(*) FROM pg_tables WHERE schemaname='public'").fetchone()[0] == 0
-    assert migrate(postgres_empty_database) == 4
+    assert migrate(postgres_empty_database) == 5
 
 
 def test_changed_or_missing_history_is_rejected(postgres_empty_database, tmp_path):
@@ -103,7 +103,7 @@ def test_changed_or_missing_history_is_rejected(postgres_empty_database, tmp_pat
     with pytest.raises(RuntimeError, match="checksum mismatch"):
         migrate(postgres_empty_database, tmp_path)
     with psycopg.connect(postgres_empty_database) as connection:
-        assert connection.execute("SELECT COUNT(*) FROM school_schema_migrations").fetchone()[0] == 4
+        assert connection.execute("SELECT COUNT(*) FROM school_schema_migrations").fetchone()[0] == 5
 
 
 def test_untracked_existing_schema_is_not_adopted(postgres_database):
@@ -117,14 +117,14 @@ def test_failed_upgrade_preserves_previous_version(postgres_empty_database, tmp_
     migrate(postgres_empty_database)
     for path in DIRECTORY.glob("*.sql"):
         shutil.copyfile(path, tmp_path / path.name)
-    (tmp_path / "005_failure.sql").write_text(
+    (tmp_path / "006_failure.sql").write_text(
         "ALTER TABLE schools ADD COLUMN rollback_probe INT; SELECT * FROM missing_upgrade_probe;",
         encoding="utf-8",
     )
     with pytest.raises(psycopg.errors.UndefinedTable):
         migrate(postgres_empty_database, tmp_path)
     with psycopg.connect(postgres_empty_database) as connection:
-        assert connection.execute("SELECT COUNT(*) FROM school_schema_migrations").fetchone()[0] == 4
+        assert connection.execute("SELECT COUNT(*) FROM school_schema_migrations").fetchone()[0] == 5
         assert connection.execute("""SELECT COUNT(*) FROM information_schema.columns
             WHERE table_name='schools' AND column_name='rollback_probe'""").fetchone()[0] == 0
 

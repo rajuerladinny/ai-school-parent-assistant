@@ -40,6 +40,7 @@ def provision(dsn, role, *, family_only=False):
                 "staff_sessions": "SELECT, INSERT, DELETE", "parent_sessions": "SELECT, INSERT, DELETE",
                 "escalations": "SELECT", "circular_groups": "SELECT, INSERT, DELETE",
                 "circulars": "SELECT, INSERT, UPDATE", "family_reports": "SELECT, INSERT, UPDATE",
+                "family_children": "SELECT, INSERT, UPDATE", "child_progress": "SELECT, INSERT, UPDATE",
                 "reminder_preferences": "SELECT, INSERT, UPDATE",
                 "reminder_attempts": "SELECT, INSERT, UPDATE",
                 "circular_receipts": "SELECT, INSERT, UPDATE, DELETE",

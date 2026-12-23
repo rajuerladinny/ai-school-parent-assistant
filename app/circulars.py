@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Uploa
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
-from . import reminders, family, auth, database_config, demo, staff_auth
+from . import children, reminders, family, auth, database_config, demo, staff_auth
 from .circular_extract import extract, review_draft
 
 
@@ -36,6 +36,7 @@ def setup(c):
 
     family.setup(c)
     reminders.setup(c)
+    children.setup(c)
     columns = {r[1] for r in c.execute("PRAGMA table_info(circular_receipts)")}
     if "packed" not in columns:
         c.execute("ALTER TABLE circular_receipts ADD COLUMN packed TEXT NOT NULL DEFAULT '[]'")
@@ -51,6 +52,15 @@ class Membership(BaseModel):
     username: str = Field(min_length=1, max_length=80)
     section: Section
     remove: bool = False
+    student: str = Field(default="", max_length=100)
+    student_code: str = Field(default="", pattern=r"^[A-Za-z0-9-]{0,40}$")
+
+    @model_validator(mode="after")
+    def check_link(self):
+        self.student = self.student.strip()
+        if bool(self.student) != bool(self.student_code) or (self.student and self.remove):
+            raise ValueError("Supply both name and student code when linking a child.")
+        return self
 
 
 class Notice(BaseModel):
@@ -84,10 +94,12 @@ class Notice(BaseModel):
 
 
 class Packing(BaseModel):
+    child: int | None = Field(default=None, gt=0)
     packed: list[int] = Field(max_length=30)
 
 
 class Progress(BaseModel):
+    child: int | None = Field(default=None, gt=0)
     done: list[int] = Field(max_length=30)
     acknowledge: bool = False
 
@@ -139,6 +151,8 @@ def router(db, *, postgres=False):
                           (row["id"], school, item.section))
             else:
                 c.execute("INSERT INTO circular_groups VALUES(?,?,?) ON CONFLICT DO NOTHING", args)
+                if item.student:
+                    children.link(c, args, item.student, item.student_code.upper())
             return {"section": item.section}
 
     @routes.post("/api/circulars/drafts", status_code=201)
@@ -283,6 +297,9 @@ def router(db, *, postgres=False):
             parent, body = current(c, notice, authorization)
             if not body.get("bag") or not set(item.packed) <= set(range(len(body["bag"]))):
                 raise HTTPException(422, "Invalid packing list.")
+            children.save(c, parent, body["section"], item.child, notice, "packed", item.packed)
+            if item.child is not None:
+                return {"saved": True}
             c.execute("UPDATE circular_receipts SET packed=? WHERE notice=? AND parent=?",
                       (json.dumps(sorted(set(item.packed))), notice, parent))
             return {"saved": True}
@@ -293,10 +310,16 @@ def router(db, *, postgres=False):
             parent, body = current(c, notice, authorization)
             if not set(item.done) <= set(range(len(body["tasks"]))):
                 raise HTTPException(422, "Invalid task.")
+            children.save(c, parent, body["section"], item.child, notice, "done", item.done)
+            if item.child is not None:
+                if item.acknowledge:
+                    c.execute("UPDATE circular_receipts SET acknowledged=1 WHERE notice=? AND parent=?", (notice, parent))
+                return {"saved": True}
             c.execute("""UPDATE circular_receipts SET done=?,acknowledged=CASE WHEN ?=1 THEN 1 ELSE acknowledged END
                        WHERE notice=? AND parent=?""",
                       (json.dumps(sorted(set(item.done))), int(item.acknowledge), notice, parent))
             return {"saved": True}
 
+    children.install(routes, db)
     family.install(routes, db, postgres=postgres)
     return routes
