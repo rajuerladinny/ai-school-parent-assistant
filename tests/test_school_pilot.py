@@ -58,3 +58,61 @@ def test_activation(school, monkeypatch):
         assert client.get("/api/circulars/staff", headers=headers).status_code == 401
         monkeypatch.setenv("SCHOOL_ENV","production")
         assert client.get("/api/ready").status_code == 404
+
+
+def bootstrap(dsn):
+    from scripts.pilot_setup import onboard, connect
+    with connect(dsn) as c:
+        roster = Path("pilot/sample.csv").read_text()
+        codes = onboard(c,"sunrise","Sunrise Academy","director","teacher",roster)
+        other = onboard(c,"east","East Academy","eastadmin","eaststaff",roster)
+    return codes, other
+
+
+def sign_in(client, name, code=None, school="sunrise"):
+    kind, username = name.split("/")
+    data = {"username":username, "password":"Example!"+username+"2026"}
+    if code:
+        response = client.post("/api/pilot/activate",json={"code":code,"password":data["password"]})
+        assert response.status_code == 200, response.text
+    if kind == "parent":
+        data["school_code"] = school
+    path = "auth" if kind == "parent" else "staff-auth"
+    response = client.post("/api/"+path+"/login",json=data)
+    assert response.status_code == 200, response.text
+    return {"Authorization":"Bearer "+response.json()["access_token"]}
+
+
+def test_onboard(school):
+    codes, other = bootstrap(school)
+    with TestClient(school_pilot.app) as client:
+        teacher, admin, parent = [sign_in(client,n,codes[n])
+                                  for n in ("staff/teacher","staff/director","parent/family")]
+        east = sign_in(client,"parent/family",other["parent/family"],"east")
+        assert client.get("/api/pilot/session",headers=teacher).json()["sections"] == ["5A"]
+        assert client.get("/api/pilot/session",headers=east).json()["school"] == "East Academy"
+        csv = "username,section,student,student_code\nfamily,5A,Sam,S4\n"
+        url = "/api/pilot/roster"
+        assert client.post(url,headers=teacher,json={"content":csv}).status_code == 403
+        assert client.post(url,headers=admin,json={"content":csv}).json()=={"count":1,"applied":False}
+        assert client.post(url,headers=admin,json={"content":csv+"unknown,3B,Ada,S5","apply":True}).status_code==409
+        assert client.post(url,headers=admin,json={"content":csv,"apply":True}).status_code==200
+        assert client.post(url,headers=admin,json={"content":csv,"apply":True}).status_code==409
+        url="/api/circulars/"
+        draft=dict(section="5A",title="Garden",source="Bring seeds",tasks=["Bring seeds"])
+        assert client.post(url+"drafts",headers=teacher,json=dict(draft,section="2B")).status_code==403
+        assert client.post(url+"drafts",headers=teacher,json=draft).status_code==201
+        item=client.get(url+"staff",headers=teacher).json()[0]
+        match={"If-Match":item["digest"]}
+        assert client.post(url+"1/publish",headers=teacher|match).status_code==403
+        assert client.post(url+"1/publish",headers=admin|match).status_code==200
+        marks=dict(username="family",section="5A",student="Aanya",student_code="S1",
+                   term="Term 1",assessed="2026-12-01",marks=[dict(subject="Maths",score=82)])
+        assert client.post(url+"reports",headers=teacher,json=dict(marks,section="2B")).status_code==403
+        assert client.post(url+"reports",headers=teacher,json=marks).status_code==201
+        assert client.get(url+"reports",headers=east).json()==[]
+        assert client.get(url+"dashboard",headers=east).json()["items"]==[]
+    with TestClient(school_pilot.app) as restarted:
+        board=restarted.get(url+"dashboard",headers=parent).json()
+        assert len(board["children"])==3
+        assert {n["student"] for n in board["items"]}=={"Sam","Aanya"}

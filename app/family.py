@@ -89,12 +89,19 @@ TOPICS = {
 }
 
 
-def install(routes, db, *, postgres=False):
+def install(routes, db, *, postgres=False, assigned_only=False):
     @routes.post("/api/circulars/reports", status_code=201)
     def publish_report(item: Report, authorization: str | None = Header(None)):
         with db() as c:
-            user = staff_auth.principal(c, authorization, ("school_admin",))
+            roles = ("school_admin", "staff") if assigned_only else ("school_admin",)
+            user = staff_auth.principal(c, authorization, roles)
             section = item.section.upper()
+            if assigned_only and user["role"] == "staff":
+                if not c.execute("SELECT 1 FROM pilot.assignments WHERE school=? AND teacher=? AND section=?",
+                                 (user["school_id"], user["id"], section)).fetchone():
+                    raise HTTPException(403, "Class not assigned")
+            if assigned_only and not item.student_code:
+                raise HTTPException(422, "Supply the verified student code.")
             links = c.execute("""SELECT s.student,s.student_code FROM family_children s
                 JOIN parent_accounts p ON p.id=s.parent AND p.school_id=s.school
                 WHERE s.school=? AND s.section=? AND p.username=?""",

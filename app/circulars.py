@@ -8,7 +8,7 @@ from typing import Annotated
 
 from . import file_scan
 from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 from . import children, reminders, family, auth, database_config, demo, staff_auth
@@ -114,6 +114,12 @@ def router(db, *, postgres=False, pilot_guard=None):
 
     @routes.get("/circulars", include_in_schema=False)
     def page():
+        if pilot_guard:
+            root = Path(__file__).parent
+            page = (root / "circulars.html").read_text()
+            page = page.replace('<!-- public-demo -->', (root / 'pilot.html').read_text())
+            page = page.replace('<!-- demo-logic -->', '<script>' + (root / 'pilot.js').read_text() + '</script>')
+            return HTMLResponse(page)
         return FileResponse(Path(__file__).with_name("circulars.html"))
 
     @routes.get("/family.js", include_in_schema=False)
@@ -227,13 +233,17 @@ def router(db, *, postgres=False, pilot_guard=None):
     def staff_list(authorization: str | None = Header(None)):
         with db() as c:
             user = staff_auth.principal(c, authorization)
+            assignment = ""
+            if pilot_guard and user["role"] == "staff":
+                assignment = """ AND EXISTS (SELECT 1 FROM pilot.assignments a WHERE a.school=n.school
+                               AND a.teacher=n.author AND a.section=n.section) """
             rows = c.execute("""SELECT n.id,n.body,n.digest,n.published,coalesce(sum(r.opened),0) AS opened,count(r.parent) AS total,
                 coalesce(sum(r.acknowledged),0) AS acknowledged,
                 (SELECT count(*) FROM circular_groups g JOIN parent_accounts p ON p.id=g.parent
                  WHERE g.school=n.school AND g.section=n.section AND p.school_id=n.school AND p.enabled=TRUE) AS audience
                 FROM circulars n LEFT JOIN circular_receipts r ON r.notice=n.id
                 WHERE n.school=? AND n.retired=0 AND (?='school_admin' OR n.author=?)
-                GROUP BY n.id ORDER BY n.id DESC""", (user["school_id"], user["role"], user["id"]))
+                """ + assignment + """ GROUP BY n.id ORDER BY n.id DESC""", (user["school_id"], user["role"], user["id"]))
             return [dict(row) | json.loads(row["body"]) for row in rows]
 
     @routes.post("/api/circulars/{notice}/publish")
@@ -330,5 +340,5 @@ def router(db, *, postgres=False, pilot_guard=None):
             return {"saved": True}
 
     children.install(routes, db)
-    family.install(routes, db, postgres=postgres)
+    family.install(routes, db, postgres=postgres, assigned_only=bool(pilot_guard))
     return routes

@@ -1,0 +1,21 @@
+<style>
+#preview{display:none}
+body{background:linear-gradient(155deg,#ddf7ed,#f0f4fd 440px,#f7f8fc)}
+#pilotNote{font-size:14px;color:#354f65;margin:12px 0}
+#teacherBox{background:#daf7ee;color:#075d56;padding:18px;border-radius:18px}
+#activateBox summary,#rosterBox summary{padding:4px}
+#login{margin-top:10px}
+header button{background:#ddf6ee;color:var(--teal)}
+</style>
+<div id="pilotNote">School pilot · Fictional records only. Changes are saved. Do not enter real student or contact details.</div>
+<details id="activateBox"><summary>Activate invitation or reset password</summary>
+<form id="activate">
+<label>One-time code<input name="code" type="password" autocomplete="one-time-code" minlength="40" maxlength="80" required></label>
+<label>Choose password<input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></label>
+<button>Set password</button></form></details>
+<div id="teacherBox" hidden></div>
+<details id="rosterBox" hidden><summary>Import class links from CSV</summary>
+<form id="roster"><p>Use existing fictional parent accounts, one student per row. Paste up to 200 rows including the header below.</p>
+<label>Roster CSV<textarea rows="5" name="content" required maxlength="60000">username,section,student,student_code
+</textarea></label>
+<button>Preview roster</button><button type="button" class="alt" id="applyRoster" hidden>Confirm import</button></form></details>
