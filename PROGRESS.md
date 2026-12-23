@@ -113,3 +113,7 @@ Local checks passed for nine circular tests, 80 rehearsal requests and the Chrom
 ## M21–M22 · Fictional PostgreSQL service
 
 Isolated entry point app.school_pilot with restricted role, no shared-key routes, text-only previews, PostgreSQL login budget and single-use activation. Nine circular tests and an isolated PostgreSQL activation test passed locally. Production startup restrictions are unchanged. No real enrolment.
+
+## M23–M25 · Onboarding and teaching
+
+Use python -m scripts.pilot_setup --help with a separate operator login after applying pilot/schema.sql, pilot/runtime.sql and pilot/grants.sql. Use pilot/sample.csv only for the rehearsal. CSV preview and commit target existing parent accounts in the administrator's school. Teacher drafts are class-bound and require an administrator to publish. Reports require a verified child link. Two PostgreSQL tests passed, including cross-school, cross-class, replay and restart cases.
