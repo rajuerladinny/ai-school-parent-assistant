@@ -5,7 +5,11 @@ body{background:linear-gradient(155deg,#ddf7ed,#f0f4fd 440px,#f7f8fc)}
 #teacherBox{background:#daf7ee;color:#075d56;padding:18px;border-radius:18px}
 #activateBox summary,#rosterBox summary{padding:4px}
 #login{margin-top:10px}
-header button{background:#ddf6ee;color:var(--teal)}
+header button{white-space:nowrap;padding:7px 10px;background:#ddf6ee;color:var(--teal)}
+header{margin:10px 0}
+header a{font-size:17px}
+header svg{flex:none}
+@media(max-width:360px){header{flex-wrap:wrap}header a{width:100%}}
 </style>
 <div id="pilotNote">School pilot · Fictional records only. Changes are saved. Do not enter real student or contact details.</div>
 <details id="activateBox"><summary>Activate invitation or reset password</summary>

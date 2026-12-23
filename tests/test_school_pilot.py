@@ -116,3 +116,116 @@ def test_onboard(school):
         board=restarted.get(url+"dashboard",headers=parent).json()
         assert len(board["children"])==3
         assert {n["student"] for n in board["items"]}=={"Sam","Aanya"}
+
+
+def test_policy_and_recovery(school):
+    from scripts.pilot_setup import issue, connect
+    codes, other = bootstrap(school)
+    with TestClient(school_pilot.app) as client:
+        family = sign_in(client,"parent/family",codes["parent/family"])
+        east = sign_in(client,"parent/family",other["parent/family"],"east")
+        with connect(school) as c:
+            c.execute("""INSERT INTO knowledge(school_id,topic,answer,source) VALUES
+                        (1,'Timings','8:30 AM','Handbook'),(2,'Timings','9 AM','East handbook')""")
+        q = {"question":"What are school timings?"}
+        assert client.post("/api/chat",json=q).status_code == 401
+        for headers, expected in [(family,"8:30 AM"),(east,"9 AM")]:
+            assert client.post("/api/chat",headers=headers,json=q).json()["answer"] == expected
+        prefs = "/api/circulars/reminders"
+        assert client.put(prefs,headers=family,json={"hour":19,"email":True}).status_code==200
+        preview = "/api/pilot/notifications"
+        assert client.get(preview,headers=family).json()["channels"]==["email"]
+        assert client.get(preview,headers=east).json()["channels"]==[]
+        with connect(school) as c:
+            code = issue(c,1,"parent",1)
+        assert client.post("/api/pilot/activate",json={"code":code,"password":"Replaced!Pass234"}).status_code==200
+        assert client.get(preview,headers=family).status_code==401
+        assert client.get(preview,headers=east).status_code==200
+
+
+def test_walk(school):
+    import os
+    import socket
+    import threading
+    import time
+    import uvicorn
+    if os.getenv("SCHOOL_TEST_MOBILE") != "1":
+        pytest.skip("Enable the Chromium pilot test")
+    from playwright.sync_api import sync_playwright, expect
+
+    codes,_ = bootstrap(school)
+    with TestClient(school_pilot.app) as client:
+        for key in ("staff/director","staff/teacher","parent/family"):
+            sign_in(client,key,codes[key])
+    out = os.getenv("SCHOOL_SHOTS")
+    with socket.socket() as sock, sync_playwright() as pw:
+        sock.bind(("127.0.0.1",0))
+        server = uvicorn.Server(uvicorn.Config(school_pilot.app,log_level="error"))
+        thread = threading.Thread(target=server.run,kwargs={"sockets":[sock]},daemon=True)
+        thread.start()
+        try:
+            for _ in range(150):
+                if server.started:
+                    break
+                time.sleep(.1)
+            assert server.started
+            url="http://127.0.0.1:"+str(sock.getsockname()[1])
+            browser=pw.chromium.launch(executable_path=os.environ.get("CHROMIUM_PATH"))
+            page=browser.new_page(viewport={"width":390,"height":844})
+            page.set_default_timeout(8000)
+            errors=[]
+            page.on("pageerror",lambda e:errors.append(str(e)))
+            page.on("dialog",lambda d:d.accept())
+
+            def shot(name):
+                assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+                if out:
+                    page.screenshot(path=out+"/Pilot-"+name+".png",animations="disabled")
+
+            def login(name):
+                page.goto(url)
+                expect(page.locator("#login")).to_be_visible()
+                if name!="family":
+                    page.select_option("#login select","staff-auth")
+                page.fill("#login [name=username]",name)
+                page.fill("#login [name=password]","Example!"+name+"2026")
+                page.click("#login button")
+                expect(page.locator("#askFloat")).to_be_visible()
+                expect(page.locator("#msg")).to_have_text("")
+
+            page.goto(url)
+            shot("Login")
+            login("teacher")
+            expect(page.locator("#teacherBox")).to_contain_text("5A")
+            shot("Teacher")
+            page.fill("#upload textarea","Garden club\nBring a seed packet")
+            page.click("#upload button")
+            page.fill("#draft [name=section]","5A")
+            page.fill("#draft [name=title]","Garden club")
+            page.fill("#draft [name=tasks]","Bring a seed packet")
+            page.click("#draft button")
+            expect(page.locator("#cards")).to_contain_text("Garden club")
+            login("director")
+            shot("Admin")
+            page.click('#cards button:has-text("Review & publish")')
+            expect(page.locator("#msg")).to_contain_text("Published")
+            login("family")
+            expect(page.locator("#cards")).to_contain_text("Garden club")
+            shot("Family")
+            page.click("#askFloat")
+            page.click('#aiPrompts button:has-text("Summarise")')
+            expect(page.locator(".reply").last).to_contain_text("Garden club")
+            shot("Assistant")
+            page.click("#aiClose")
+            page.locator("#cards input[type=checkbox]").first.check()
+            page.click('#cards button:has-text("Save checklist")')
+            expect(page.locator("#msg")).to_have_text("Saved.")
+            page.click("#logout")
+            expect(page.locator("#login")).to_be_visible()
+            login("family")
+            expect(page.locator("#cards input[type=checkbox]").first).to_be_checked()
+            assert not errors,errors
+            browser.close()
+        finally:
+            server.should_exit=True
+            thread.join(timeout=8)

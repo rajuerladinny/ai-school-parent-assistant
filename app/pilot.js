@@ -53,6 +53,32 @@
    $('marksForm').onsubmit=action(sendReport)
    for(const id of ['marksForm','draft'])$(id).elements.section.defaultValue=info.sections[0]||''
   }
-  window.startPilotAssistant?.()
+  const brand=document.querySelector('header a')
+  brand.className='demoBrand'
+  brand.removeAttribute('href')
+  if(role==='school_admin')document.querySelector('#welcome h1').textContent='School administration'
+  const top=add(document.querySelector('header'),'button','Ask AI')
+  top.id='askTop'
+  top.setAttribute('aria-controls','assistant')
+  $('aiHint').textContent='Fictional pilot · Leave out personal details.'
+  document.querySelector('.aiTools a').remove()
+  if(role==='parent'){
+   const preview=add($('reminders'),'button','Preview notifications')
+   preview.className='alt'
+   const summary=add($('reminders'),'p','')
+   preview.onclick=action(async()=>{
+    const plan=await request('/api/pilot/notifications')
+    summary.textContent='Tomorrow · '+plan.circulars.length+' circulars · '+plan.hour+':00 IST · '+(plan.channels.join(', ')||'No channels selected')+' · Preview only. Nothing sent.'
+   }
+   const check=add($('reminders'),'button','Test browser notification')
+   check.type='button'
+   check.className='alt'
+   check.onclick=action(async()=>{
+    if(!window.Notification||await Notification.requestPermission()!=='granted')return 'Browser notifications unavailable.'
+    try{new Notification('School pilot',{body:'This is a test reminder.'})}
+    catch{return 'Use a supported desktop browser to test notifications.'}
+   })
+  }
+  window.startPilotAssistant()
  }
 })()

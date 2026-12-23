@@ -149,3 +149,27 @@ def session(authorization: str | None = Header(None)):
             sections = [x[0] for x in c.execute("""SELECT section FROM pilot.assignments
                         WHERE school=? AND teacher=? ORDER BY section""", (user["school_id"], user["id"]))]
         return {"school": school, "name": user["display_name"], "role": user["role"], "sections": sections}
+
+
+@app.post("/api/chat")
+def policy_answer(item: main.Question, authorization: str | None = Header(None)):
+    with main.db() as c:
+        user = identity(c, authorization)
+    result = main.fallback_search(item.question, school_id=user["school_id"])
+    return result or {"answer":"No approved answer found. Please contact your school.",
+                      "needs_staff":True}
+
+
+@app.get("/api/pilot/notifications")
+def notifications(authorization: str | None = Header(None)):
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    from . import reminders
+    with main.db() as c:
+        user = auth.parent(c, authorization)
+        prefs = reminders.read(c, user)
+        today = datetime.now(ZoneInfo("Asia/Kolkata")).date()
+        due = reminders.upcoming(c, user["school_id"], user["id"], prefs, today)
+        channels = [name for name in ("email","whatsapp") if getattr(prefs, name)]
+        return {"channels":channels,"hour":prefs.hour,"delivery":"preview",
+                "circulars":sorted({notice for notice,_ in due})}

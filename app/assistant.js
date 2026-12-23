@@ -1,5 +1,8 @@
-// Public demo only. No student context is added to API requests.
-;(()=>{
+// Shared panel. General policy questions carry no automatically appended child details.
+;function mountAssistant(){
+ const pilot=Boolean(window.pilotSignedIn)
+ let data={},sequence=0
+ const read=path=>pilot?structuredClone(data[path]):demoRequest(api+path,'GET')
  const panel=$('assistant'),thread=$('aiThread'),input=$('aiInput'),hint=$('aiHint')
  const mobile=matchMedia('(max-width:850px)'),main=document.querySelector('main')
  const privacy=hint.textContent
@@ -96,8 +99,9 @@
  function translated(q){
   const code=lang.value,w=languages[code]
   if(!w||!/[\u0900-\u0cff]/u.test(q))return null
+  if(role==='staff')return w[7]
   if(role==='school_admin'){
-   const data=demoRequest(api+'/insights')
+   const data=read('/insights')
    if(q===w[11])return w[11]+'\n'+Object.entries(data.topics).map(([k,v])=>k+' · '+v).join('\n')
    return q===w[12]?w[12]+' · '+data.acknowledged+' / '+data.deliveries:w[7]
   }
@@ -195,6 +199,10 @@
   const w=languages[lang.value]
   thread.querySelector('h2').textContent=w?.[1]||'How can I help today?'
   thread.querySelector('p').textContent=w?(parent?w[10]:w[11]):'Use the current selection or ask about school policies. Changing child or role clears this chat.'
+  if(role==='staff'){
+   for(const q of ['Which classes can I teach?','How do I publish homework?','What are school timings?'])add(root,'button',q).onclick=()=>send(q)
+   return
+  }
   if(w){
    for(const q of (parent?w.slice(2,6):w.slice(11)))add(root,'button',q).onclick=()=>send(q)
    return
@@ -210,10 +218,10 @@
  // Profile changes rebuild the selector, and tabs update aria-pressed.
  const observer=new MutationObserver(syncContext)
  for(const id of ['profiles','familyTabs','tryParent','tryAdmin','cards','brief'])
-  observer.observe($(id),{childList:true,attributes:true,attributeFilter:['aria-pressed'],subtree:true})
+  if($(id))observer.observe($(id),{childList:true,attributes:true,attributeFilter:['aria-pressed'],subtree:true})
  function reportData(){
   const child=profile()
-  return demoRequest(api+'/reports','GET').filter(r=>!child||(r.student===child.student&&r.section===child.section))
+  return read('/reports').filter(r=>!child||(r.student===child.student&&r.section===child.section))
    .sort((a,b)=>b.assessed.localeCompare(a.assessed)||b.id-a.id)
  }
  function actions(q){
@@ -238,6 +246,7 @@
     const question='What would progress in '+topic+' look like over the next two weeks?'
     const row=bubble('Suggested question for '+r.student+' · '+r.term+'\n'+question)
     add(row,'button','Add to meeting prep').onclick=()=>{
+     if(pilot&&familyView!=='meeting'){row.textContent='Open Meeting prep to review the latest draft first.';return}
      const current=reportData().find(item=>item.id===r.id)
      if(!current)return
      const meeting=current.meeting
@@ -259,12 +268,21 @@
     bubble('7-day revision plan · '+r.student+' · '+topic+'\n10 minutes a day · Based on '+r.term+'\n\n'+days.map((d,i)=>'Day '+(i+1)+' · '+d).join('\n'))
    }
   }else if(/evening reminder/i.test(q)){
-   const row=bubble('Family reminder time · India\nThis only changes the demo preference. No messages are sent.')
+   const row=bubble(pilot?'Family reminder time · India. Saves your preference only.':'Family reminder time · India\nThis only changes the demo preference. No messages are sent.')
    const select=$('preferences').elements.hour.cloneNode(true)
    select.setAttribute('aria-label','Reminder hour')
-   select.value=String(demoRequest(api+'/reminders').hour)
+   select.value=String(read('/reminders').hour)
    row.append(select)
-   add(row,'button','Save demo time').onclick=()=>{
+   add(row,'button',pilot?'Save reminder time':'Save demo time').onclick=async()=>{
+    if(pilot){
+     try{
+      const prefs=await request(api+'/reminders')
+      await request(api+'/reminders','PUT',{...prefs,hour:Number(select.value)})
+      $('preferences').elements.hour.value=select.value
+      row.textContent='Saved · '+select.selectedOptions[0].text+' IST. No external message scheduled.'
+     }catch{row.textContent='Could not save reminder settings.'}
+     return
+    }
     demoRequest(api+'/reminders','PUT',{hour:Number(select.value)})
     $('preferences').elements.hour.value=select.value
     row.textContent='Demo reminder time saved · '+select.selectedOptions[0].text+' IST. No message scheduled.'
@@ -276,8 +294,13 @@
  function localAnswer(question){
   const q=question.toLowerCase(),{today,tomorrow}=schoolDays()
   const yesterday=new Date(Date.parse(today)-86400000).toISOString().slice(0,10)
+  if(role==='staff'){
+   if(q.includes('classes can i teach'))return $('teacherBox').textContent
+   if(q.includes('publish homework'))return 'Prepare a draft for your class and save it for administrator review.'
+   return null
+  }
   if(role==='school_admin'){
-   const d=demoRequest(api+'/insights')
+   const d=read('/insights')
    if(/parents asking|common questions|parent quer/.test(q))return Object.entries(d.topics).map(([k,v])=>k+' · '+v).join('\n')+'\nSource · School inbox, last 7 days'
    if(/acknowledg|deliveries|opened/.test(q))return d.acknowledged+' acknowledged · '+d.opened+' opened · '+d.deliveries+' deliveries'
    return null
@@ -304,13 +327,15 @@
     const tasks=n.tasks.filter((_,i)=>!n.done.includes(i))
     if(tasks.length)result=n.deadline+' · '+tasks.join(', ')
    }
-   if(category==='summary')result=[n.source.slice(0,160),n.deadline?'Due '+n.deadline:'',n.tasks.join(' · ')].filter(Boolean).join('\n')
+   if(category==='summary')result=[n.source.slice(0,160),n.deadline?'Due '+n.deadline:'',n.tasks.filter(task=>!n.source.includes(task)).join(' · ')].filter(Boolean).join('\n')
    if(result)lines.push(who(n)+' · '+n.title+' (#'+n.id+')\n'+result)
   }
   return lines.join('\n\n')||'No matching details in the selected circulars.'
  }
 
  function reset(){
+  sequence++
+  data={}
   window.speechSynthesis?.cancel()
   stopMic()
   pending?.abort()
@@ -331,6 +356,15 @@
   if(q.length<3){hint.textContent='Please enter at least three characters.';return}
   input.value=''
   bubble(q,'sent')
+  if(pilot){
+   const seq=++sequence
+   const paths=role==='parent'?['/reports','/reminders']:role==='school_admin'?['/insights']:[]
+   try{
+    const entries=await Promise.all(paths.map(async path=>[path,await request(api+path)]))
+    if(seq!==sequence)return
+    data=Object.fromEntries(entries)
+   }catch{if(seq===sequence)bubble('Could not load your school records. Please sign in again.');return}
+  }
   const answer=translated(q)
   if(answer!==null){speakable(bubble(answer));return}
   if(actions(q))return
@@ -346,11 +380,11 @@
   const timeout=setTimeout(()=>controller.abort(),30000)
   try{
    const response=await fetch('/api/chat',{method:'POST',signal:controller.signal,
-    headers:{'Content-Type':'application/json'},body:JSON.stringify({question:q})})
+    headers:{'Content-Type':'application/json',...(pilot?{Authorization:'Bearer '+token}:{})},body:JSON.stringify({question:q})})
    if(!response.ok)throw Error()
    const data=await response.json()
    row.textContent=data.answer
-   if(data.needs_staff)add(row,'small','Staff review needed · No message was sent in this demo.')
+   if(data.needs_staff)add(row,'small','Staff review needed · No message was sent.')
    else{
     const sources=data.sources?.length?data.sources.map(s=>[s.source,s.topic].filter(Boolean).join(' · ')):[data.source]
     for(const source of new Set(sources.filter(Boolean)))add(row,'small','Source · '+source)
@@ -375,4 +409,7 @@
   if(location.hash.startsWith('#/'))location.replace('/chat?portal=1'+location.hash)
   else{expanded=true;openChat($('askTop'))}
  }
-})()
+ layout()
+}
+if(window.pilotSignedIn)window.startPilotAssistant=mountAssistant
+else mountAssistant()
