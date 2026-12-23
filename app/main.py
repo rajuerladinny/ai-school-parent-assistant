@@ -349,7 +349,25 @@ def public_base_url(request:Request)->str:
     return base.rstrip("/")
 @app.get("/",response_class=HTMLResponse)
 def home(request:Request):
+    if demo.enabled():
+        root = Path(__file__).parent
+        page = (root / "circulars.html").read_text(encoding="utf-8")
+        # Only static, repository-owned assets. No credentials or database records.
+        return (page.replace("<!-- public-demo -->", (root / "showcase.html").read_text(encoding="utf-8"))
+                .replace('<script src="/family.js"></script>',
+                         '<script>' + (root / "family.js").read_text(encoding="utf-8") + '</script>')
+                .replace("<!-- demo-logic -->",
+                         '<script>' + (root / "showcase.js").read_text(encoding="utf-8") + '</script>'))
+    return chat(request)
+
+
+@app.get("/chat", response_class=HTMLResponse)
+def chat(request: Request):
     page=Path(__file__).with_name("index.html").read_text(encoding="utf-8")
+    if demo.enabled():
+        page = page.replace('<a class="brand" href="#/">', '<a class="brand" href="/" title="Back to family dashboard">', 1)
+        page = page.replace('<div id="parentControls" class="row">',
+                            '<div id="parentControls" class="row"><a class="btn subtle sm" href="/">Dashboard</a>', 1)
     if circulars.enabled():
         page = page.replace("<body>", '<body><a class="btn" href="/circulars">School circulars</a>', 1)
     return page.replace("__BASE_URL__",html.escape(public_base_url(request),quote=True))

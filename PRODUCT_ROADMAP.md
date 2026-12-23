@@ -61,3 +61,7 @@ Validation errors no longer echo inputs. Write events record matched route templ
 ## M14 · Automatic CI and deployment
 
 GitHub checks run on pull requests targeting main and pushes to main. Manual runs remain available. The Render Blueprint targets only the read-only fictional demo. It requests deployment after checks pass and probes /api/ready. Confirm the active service configuration and running commit separately. Real-school production remains closed until the application runtime can use PostgreSQL without test overrides and the remaining release checks are met.
+
+## M15 · Public interactive dashboard
+
+Demo mode opens the shared family UI at / with two fictional roles. Ask AI opens /chat. Admin publication, reports and family actions are simulated in memory, with no storage, file processing or outbound reminders. The authenticated pilot remains isolated. Test the public homepage with python -m scripts.smoke_showcase before release.
