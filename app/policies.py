@@ -5,6 +5,7 @@ Only approved, effective versions are indexed. Historical versions are retained.
 """
 import sqlite3
 from datetime import date, datetime, timezone
+from . import file_scan
 from fastapi import APIRouter, Header, HTTPException, UploadFile, File, Form
 from pydantic import BaseModel, Field
 from . import conflicts, database_config
@@ -103,6 +104,7 @@ async def upload_policy(policy_key: str = Form(...), title: str = Form(...),
     if not filename or len(filename) > 180: raise HTTPException(400, "Invalid filename")
     data = await file.read(_max_upload + 1)
     if len(data) > _max_upload: raise HTTPException(413, "Maximum upload size is 5 MB")
+    await file_scan.check_async(data)
     content = _extract(filename, data).strip()
     if not (30 <= len(content) <= 2_000_000):
         raise HTTPException(422, "Document must contain 30 to 2,000,000 characters")
@@ -137,3 +139,4 @@ def review_policy(policy_id: int, decision: Decision, x_admin_key: str | None = 
                   (status,datetime.now(timezone.utc).isoformat(),policy_id))
     updated = _reindex()
     return {"id":policy_id, "status":status, "vector_index_updated":updated}
+

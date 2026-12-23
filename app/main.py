@@ -1,8 +1,10 @@
 import os, sqlite3, secrets, re, io, time
 from datetime import datetime, timezone, date
 from pathlib import Path
+from . import file_scan
 from fastapi import FastAPI, Header, HTTPException, UploadFile, File, Form, Request
-from fastapi.responses import HTMLResponse, FileResponse
+from fastapi.responses import HTMLResponse, FileResponse, JSONResponse
+from fastapi.exceptions import RequestValidationError
 import html
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.middleware.httpsredirect import HTTPSRedirectMiddleware
@@ -34,6 +36,13 @@ if os.getenv("SCHOOL_ENV")=="production":
     if not redis_url.startswith("rediss://"):
         raise RuntimeError("Production requires TLS Redis transport")
 
+async def private_validation_error(request, exc):
+    # Do not echo submitted passwords, student details, marks or file fragments.
+    return JSONResponse({"detail": "Invalid request. Check the required fields."}, status_code=422)
+
+
+app.add_exception_handler(RequestValidationError, private_validation_error)
+
 # Public demo mode blocks staff changes. Registered first so the security-header
 # middleware below still wraps its responses.
 app.middleware("http")(demo.read_only_guard)
@@ -48,6 +57,9 @@ async def response_headers(request:Request,call_next):
         observability.record(request.method,500,time.monotonic()-started,correlation_id)
         raise
     observability.record(request.method,response.status_code,time.monotonic()-started,correlation_id)
+    route = request.scope.get("route")
+    if route and request.method in {"POST", "PUT", "PATCH", "DELETE"}:
+        observability.audit_change(route.path, request.method, response.status_code, correlation_id)
     response.headers["X-Request-ID"]=correlation_id
     response.headers["X-Content-Type-Options"]="nosniff"
     response.headers["Referrer-Policy"]="no-referrer"
@@ -204,6 +216,18 @@ def generate_grounded_answer(question, passages):
     # No local generator configured: return retrieved excerpts transparently, not a fabricated AI answer.
     excerpt=rag.extractive_answer(question,passages)
     return excerpt or passages[0]["text"],"extractive-rag"
+@app.get("/api/ready")
+def ready():
+    try:
+        with db() as c:
+            if not c.execute("SELECT 1 FROM schools WHERE active=TRUE LIMIT 1").fetchone():
+                raise RuntimeError("Missing active school")
+        file_scan.check()
+    except Exception:
+        raise HTTPException(503, "Service unavailable.") from None
+    return {"status": "ready", "demo_mode": demo.enabled()}
+
+
 @app.get("/api/health")
 def health():
     return {"status":"ok","vector_search_enabled":rag.enabled(),"local_generator_configured":bool(os.getenv("OLLAMA_BASE_URL")),
@@ -264,6 +288,7 @@ async def upload_document(file:UploadFile=File(...),title:str=Form("School docum
     if not filename or len(filename)>180:raise HTTPException(400,"Invalid filename")
     data=await file.read(MAX_UPLOAD+1)
     if len(data)>MAX_UPLOAD:raise HTTPException(413,"Maximum upload size is 5 MB")
+    await file_scan.check_async(data)
     text=extract_text(filename,data).strip()
     if len(text)<30:raise HTTPException(400,"Document contains too little extractable text")
     if len(text)>2_000_000:raise HTTPException(413,"Extracted document text is too large")

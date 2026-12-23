@@ -3,13 +3,15 @@ services:
     name: school-parent-assistant-demo
     runtime: python
     plan: free
+    branch: main
+    autoDeployTrigger: checksPass
     # Lightweight semantic search: ChromaDB's ONNX all-MiniLM-L6-v2 (no PyTorch),
     # which fits the free instance's memory. The model is fetched during the build.
     buildCommand: >-
       pip install -r requirements-demo.txt &&
       python -c "from chromadb.utils.embedding_functions import ONNXMiniLM_L6_V2 as M; M()(['warm up'])"
     startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
-    healthCheckPath: /api/health
+    healthCheckPath: /api/ready
     envVars:
       - key: PYTHON_VERSION
         value: 3.11.11
@@ -25,3 +27,4 @@ services:
         value: /tmp/school-demo.db
       - key: RAG_VECTOR_PATH
         value: /tmp/school-chroma
+
