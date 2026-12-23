@@ -79,3 +79,7 @@ Demo mode opens the shared family UI at / with two fictional roles. Ask AI opens
 ## School Pilot Release · fictional rehearsal only
 
 M21 isolates PostgreSQL behind an authenticated service. M22 adds expiring invitation and recovery codes. M23–M25 cover school setup, roster import and class-scoped teaching. M26–M28 connect family actions, school answers and notification previews. M29 checks isolation and recovery. M30 rehearses one fictional school before a separate enrolment decision. The public showcase stays disposable.
+
+### Acceptance and exclusions
+
+See pilot/README.md for the authenticated fictional rehearsal and launch conditions. Real parent invitations, external notification providers, production compliance and the 30-day school trial remain outside this rehearsal.

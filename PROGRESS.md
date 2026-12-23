@@ -121,3 +121,7 @@ Use python -m scripts.pilot_setup --help with a separate operator login after ap
 ## M26–M28 · Account-backed family tools
 
 Authenticated families can use saved circulars, profile progress, marks, meeting notes and reminder preferences. The shared panel retrieves authorised records. Policy answers use the session school and active keyword matches only. Notification previews read saved email and WhatsApp preferences. A browser test notification requires an explicit click and browser permission. External email, WhatsApp and background push delivery are disabled for the fictional rehearsal. Four PostgreSQL tests passed locally including the signed-in Chromium walkthrough and recovery session invalidation.
+
+## M29–M30 · Fictional rehearsal
+
+Restricted database audit trigger, activation expiry, login budget, recovery, logout and isolated backup restore checks. The fixture covers one administrator, two teachers and 20 families. Rehearse activation, sign-in, review, publishing, scoped answers and a second session. See pilot/README.md for operator setup, limitations and rollback. M30 real-school enrolment awaits school approval.
