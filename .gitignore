@@ -25,3 +25,6 @@ htmlcov/
 uploads/
 backups/
 dist/
+
+# Local notes passed between AI coding tools
+/HANDOFF.md
