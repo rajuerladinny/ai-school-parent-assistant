@@ -352,17 +352,26 @@ def home(request:Request):
     if demo.enabled():
         root = Path(__file__).parent
         page = (root / "circulars.html").read_text(encoding="utf-8")
+        panel = (root / "assistant.html").read_text(encoding="utf-8")
+        client = (root / "assistant.js").read_text(encoding="utf-8")
+        page = page.replace("</main>", "</main>" + panel + "<script>" + client + "</script>")
         # Only static, repository-owned assets. No credentials or database records.
         return (page.replace("<!-- public-demo -->", (root / "showcase.html").read_text(encoding="utf-8"))
                 .replace('<script src="/family.js"></script>',
                          '<script>' + (root / "family.js").read_text(encoding="utf-8") + '</script>')
                 .replace("<!-- demo-logic -->",
                          '<script>' + (root / "showcase.js").read_text(encoding="utf-8") + '</script>'))
-    return chat(request)
+    return portal_page(request)
 
 
 @app.get("/chat", response_class=HTMLResponse)
-def chat(request: Request):
+def assistant_page(request: Request):
+    if demo.enabled() and "portal" not in request.query_params:
+        return home(request)
+    return portal_page(request)
+
+
+def portal_page(request: Request):
     page=Path(__file__).with_name("index.html").read_text(encoding="utf-8")
     if demo.enabled():
         page = page.replace('<a class="brand" href="#/">', '<a class="brand" href="/" title="Back to family dashboard">', 1)

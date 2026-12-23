@@ -1,0 +1,53 @@
+<style>
+body main{padding-bottom:96px}
+#askFloat,#assistant{position:fixed;z-index:20;right:20px;bottom:max(18px,env(safe-area-inset-bottom));box-shadow:0 12px 45px #10284626}
+#askFloat{display:flex;align-items:center;gap:8px;width:auto;border-radius:28px;padding:13px 20px;margin:0}
+#assistant{width:410px;top:18px;display:flex;flex-direction:column;background:#f6fafb;border:1px solid #c8e3df;border-radius:24px;overflow:hidden;isolation:isolate}
+#assistant>*{width:100%;max-width:780px;margin:0 auto}
+#assistant button{width:auto;margin:0;font-size:14px;padding:8px 12px}
+#assistant svg,#askFloat svg{width:21px;height:21px;flex:none}
+#assistant .aiHead,#assistant .aiTools,#chatForm{display:flex;align-items:center;gap:6px;padding:12px;background:white;border-bottom:1px solid var(--line)}
+#assistant .aiHead{background:#dcf7f0;padding:14px}
+#assistant .aiHead svg{width:34px;height:34px}
+.aiHead strong{flex:1;line-height:1.2}
+#assistant .aiHead button,#aiClear{background:transparent;color:var(--teal);padding:6px}
+#assistant .aiTools{padding:4px 12px;justify-content:space-between;font-size:13px}
+#aiLang{font-size:14px;width:auto;margin:0;padding:7px;border-color:var(--line)}
+#assistant .aiTools a{font-size:13px}
+#aiThread{overflow-y:auto;flex:1;overscroll-behavior:contain;padding:16px;overflow-wrap:anywhere}
+#aiThread h2{font-size:22px;letter-spacing:-.6px}
+#aiThread p{font-size:15px;color:var(--muted)}
+#aiThread button{display:block;text-align:left;border-radius:14px;margin:8px 0;background:#fff;border:1px solid #b4dcd6;color:#005d56;max-width:100%}
+#aiThread .reply,#aiThread .sent{padding:12px 15px;border-radius:18px;margin:12px 0;max-width:94%;white-space:pre-wrap;font-size:15px;background:white;border:1px solid var(--line);border-bottom-left-radius:4px}
+#aiThread .sent{margin-left:auto;background:var(--teal);color:white;width:fit-content;border-radius:18px 18px 4px}
+#aiThread small{display:block;color:var(--muted);margin-top:8px}
+#assistant #chatForm{border:0;border-top:1px solid var(--line);border-radius:0;box-shadow:none;padding:10px 12px}
+#chatForm textarea{margin:0;resize:none;flex:1;line-height:1.35;border-color:var(--line)}
+#assistant #chatForm button{display:grid;place-items:center;height:44px;width:44px;padding:0}
+#aiHint{background:white;padding:0 12px max(12px,env(safe-area-inset-bottom));font-size:12px;color:var(--muted)}
+@media(min-width:851px){body.aiDock{padding-right:440px}}
+body.aiFull{overflow:hidden}
+body.aiFull #assistant{inset:0;border:0;border-radius:0;width:100%;height:100dvh}
+@media(max-width:850px){#assistant{inset:0;width:100%;height:100dvh;border-radius:0}#aiExpand{display:none}#assistant .aiHead{padding:10px}}
+@media(prefers-reduced-motion:no-preference){#assistant{animation:slideAI .2s ease-out}@keyframes slideAI{from{clip-path:inset(0 0 0 35px);opacity:.3}to{clip-path:inset(0)}}}
+#aiTip{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:linear-gradient(120deg,#e6f8f2,#fff);border:1px solid #b6e4d8;border-radius:18px;padding:14px;margin:12px 0}
+#aiTip>div{flex:1 1 230px;overflow-wrap:anywhere}
+#aiTip small,#aiTip strong{display:block}
+#aiTip small:first-child{font-weight:700;color:var(--teal)}
+#aiTip button{width:auto;font-size:14px;margin:0}
+[data-receipt]:focus{outline:3px solid var(--teal)}
+@media(max-width:1090px){body.aiDock .tabs{grid-template-columns:repeat(3,1fr)}}
+</style>
+<button id="askFloat" aria-controls="assistant"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M10 2Q11 11 20 12Q11 13 10 22Q9 13 0 12Q9 11 10 2M20 0Q20 4 24 4Q20 4 20 8Q20 4 16 4Q20 4 20 0"/></svg>Ask AI</button>
+<aside id="assistant" aria-label="School assistant" hidden>
+<div class="aiHead"><strong>School Assistant</strong><button id="aiExpand">Expand</button><button id="aiClose">Close</button></div>
+<div class="aiTools"><select id="aiLang" aria-label="Assistant language"><option value="en-IN">English</option></select><a href="/chat?portal=1#/updates" target="_blank" rel="noopener">School portal</a><button id="aiClear">New chat</button></div>
+<div id="aiScope" style="font-size:14px;font-weight:650;padding:8px 16px;color:#006b62;background:#edf9f6"></div>
+<div id="aiThread" role="log" aria-label="Conversation" tabindex="0"></div>
+<form id="chatForm">
+<button id="aiMic" type="button" class="alt" aria-label="Dictate question"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5M8 22h8"/></svg></button>
+<textarea id="aiInput" rows="1" required maxlength="500" aria-label="Ask a question" placeholder="Ask about school…"></textarea>
+<button id="aiSend" aria-label="Send question"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m3 10 18-7-7 18-3-8zM11 13 21 3"/></svg></button>
+</form>
+<div id="aiHint" role="status">Fictional demo · Please leave out personal details.</div>
+</aside>

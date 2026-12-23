@@ -103,3 +103,9 @@ Combined offline suite passed 262 tests with no skips and three deprecation warn
 ## M15 · 23 December 2026
 
 The demo homepage now uses the family components with fictional data. Choose Try as School Admin, suggest action items for the sample, save and publish. Switch to Try as Parent to see the class notice. Reload to reset. Ask AI opens the existing assistant separately. Real school APIs remain disabled in demo mode. The release rehearsal checks both pages and CI exercises role switching, class filtering, reset and the chat link in Chromium.
+
+## M16–M20 · 23 December 2026
+
+Extended the public dashboard with the shared assistant panel, contextual suggestions, reviewed actions, guided language support and prioritised next steps. The pilot and production authentication requirements are unchanged. The additional code runs only in demo mode. No school operations are sent by the demo actions.
+
+Local checks passed for nine circular tests, 80 rehearsal requests and the Chromium flow at mobile and desktop widths. The flow covers disabling the background in full screen, conversation recovery, the school API, profile and role resets, meeting draft, calendar download, reminder confirmation, translated and original text, and task completion. Run python -m scripts.smoke_showcase with CHROMIUM_PATH set to Chrome. Hardware microphone input, speech output and external calendar import were not tested. The full integration suite runs in GitHub Actions.

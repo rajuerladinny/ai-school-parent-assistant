@@ -276,7 +276,7 @@ function add(parent,tag,text){const n=document.createElement(tag);n.textContent=
 function calendar(n){
  const day=n.deadline.replaceAll('-',''),stamp=new Date().toISOString().replace(/[-:]/g,'').split('.')[0]+'Z'
  const title=n.title.replace(/[\r\n,;\\]/g,' ')
- const lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//School Assistant//EN','BEGIN:VEVENT','UID:circular-'+n.id+'@school.local','DTSTAMP:'+stamp,'DTSTART;VALUE=DATE:'+day,'SUMMARY:'+title,'BEGIN:VALARM','TRIGGER:-P1D','ACTION:DISPLAY','DESCRIPTION:School deadline tomorrow','END:VALARM','END:VEVENT','END:VCALENDAR','']
+ const lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//School Assistant//EN','BEGIN:VEVENT','UID:circular-'+n.id+'-'+day+'@school.local','DTSTAMP:'+stamp,'DTSTART;VALUE=DATE:'+day,'SUMMARY:'+title,'BEGIN:VALARM','TRIGGER:-P1D','ACTION:DISPLAY','DESCRIPTION:School reminder for tomorrow','END:VALARM','END:VEVENT','END:VCALENDAR','']
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([lines.join('\r\n')],{type:'text/calendar'}));a.download='circular-'+n.id+'.ics';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
 }
 function editDraft(n){
@@ -368,6 +368,7 @@ function showBags(items){
  const upcoming=items.filter(n=>n.bag?.length&&n.bring_on>=today).sort((a,b)=>a.bring_on.localeCompare(b.bring_on))
  for(const n of upcoming){
   const box=add(root,'article','')
+  box.dataset.receipt=n.id+'-'+n.child
   const banner=add(box,'div','');banner.className='hero'
   banner.append(illustration('bag'))
   add(banner,'small',who(n)+' · '+n.bring_on+' · '+n.title)
@@ -405,6 +406,7 @@ async function renderFeed(){
  if(!items.length)add(root,'article','No circulars yet.').className='emptyInbox'
  for(const n of items){
  const card=add(root,'article','')
+ if(parent)card.dataset.receipt=n.id+'-'+n.child
  add(card,'small','#'+n.id+' · '+who(n)+' · '+(n.published?'Published':'Draft')+(n.replaces?' · Updates #'+n.replaces:''))
  add(card,'h2',n.title).className='noticeTitle'
  if(n.deadline)add(card,'p','Due '+n.deadline)
