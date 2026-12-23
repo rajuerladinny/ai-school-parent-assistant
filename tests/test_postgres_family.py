@@ -24,7 +24,7 @@ def test_family_pilot(postgres_empty_database, postgres_runtime_login, monkeypat
     from test_postgres_versioned_restore import empty_restore_database
 
     dsn = postgres_empty_database
-    assert migrate(dsn) == 3
+    assert migrate(dsn) == 4
     seed(dsn)
     monkeypatch.setenv("SCHOOL_ENV", "test")
     monkeypatch.setenv("SCHOOL_CIRCULARS", "1")
@@ -70,6 +70,9 @@ def test_family_pilot(postgres_empty_database, postgres_runtime_login, monkeypat
             row = call('GET','mine',family)[0]
             assert row['opened'] and row['acknowledged'] and row['packed'] == row['done'] == [0]
             assert call('GET','insights',admin)['acknowledged'] == 1
+            call('PUT','reminders',family,json=dict(email=True, hour=17))
+            assert call('GET','reminders',family)['hour'] == 17
+            assert all(not call('GET','reminders',user)['email'] for user in [other,east])
             report = dict(username='family',section='5A',student='Sample',term='Term 1',
                           assessed='2027-02-01',marks=[dict(subject='Maths',score=80)])
             call('POST','reports',admin,201,json=report)
@@ -88,6 +91,7 @@ def test_family_pilot(postgres_empty_database, postgres_runtime_login, monkeypat
                     c.execute("UPDATE schools SET active=FALSE")
             with empty_restore_database(dsn) as restored:
                 counts = verify(dsn, restored)
+                assert counts['reminder_preferences'] == 1
                 assert counts['family_reports'] == counts['circular_receipts'] == 1
                 assert migrate(restored) == 0
             call('POST','groups',admin,json=dict(username='family',section='5A',remove=True))

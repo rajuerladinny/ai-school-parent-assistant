@@ -6,7 +6,7 @@ function viewFamily(view){
  for(const button of $('familyTabs').children)button.setAttribute('aria-pressed',button.dataset.view===view)
  for(const key of ['catchup','results','meeting','voice'])$(key).hidden=key!==view
  $('feed').hidden=!['home','inbox'].includes(view)
- for(const key of ['brief','bags'])$(key).hidden=view!=='home'
+ for(const key of ['brief','bags','reminders'])$(key).hidden=view!=='home'
  $('heading').textContent=view==='home'?'School updates':'My circulars'
  if(view==='results'||view==='meeting')refreshReports().catch(e=>$('msg').textContent=e.message)
 }
@@ -16,6 +16,13 @@ function setupFamily(){
  if(role==='school_admin')$('marksForm').onsubmit=action(sendReport)
  if(role!=='parent')return
  for(const button of $('familyTabs').children)button.onclick=() => viewFamily(button.dataset.view)
+ $('preferences').onsubmit=action(async()=>{
+  const form=$('preferences')
+  const prefs={hour:Number(form.elements.hour.value)}
+  for(const input of form.querySelectorAll('input'))prefs[input.name]=input.checked
+  await request(api+'/reminders','PUT',prefs)
+  return 'Reminder preferences saved.'
+ })
  $('absence').onsubmit=action(buildPlan)
  $('listen').onclick=listen
  $('stopVoice').onclick=stopVoice
@@ -23,13 +30,20 @@ function setupFamily(){
  $('question').oninput=()=>{stopVoice();$('answer').replaceChildren()}
  window.addEventListener('pagehide',stopVoice)
  languageChanged()
- $('ask').onclick=action(ask)
+ $('ask').onclick=action(()=>ask())
  $('question').onkeydown=e=>{if(e.key==='Enter')$('ask').click()}
  viewFamily('home')
 }
 async function loadFamily(items){
  if(role==='parent'){
   familyNotices=items
+  suggestTopics()
+  const prefs=await request(api+'/reminders')
+  for(const [name,value] of Object.entries(prefs)){
+   const field=$('preferences').elements.namedItem(name)
+   if(name==='hour')field.value=String(value)
+   else field.checked=value
+  }
   $('plan').replaceChildren();$('answer').replaceChildren()
  }
  if(role==='school_admin')showInsights(await request(api+'/insights'))
@@ -129,9 +143,29 @@ function showInsights(data){
 }
 
 const questionExamples={
- 'en-IN':'When is Sports Day?', 'kn-IN':'ಕ್ರೀಡಾ ದಿನ ಯಾವಾಗ?',
- 'te-IN':'క్రీడా దినోత్సవం ఎప్పుడు?', 'hi-IN':'खेल दिवस कब है?',
- 'ta-IN':'விளையாட்டு நாள் எப்போது?'
+ 'en-IN':'Ask about a school notice', 'kn-IN':'ಶಾಲೆಯ ಪ್ರಕಟಣೆ ಬಗ್ಗೆ ಕೇಳಿ',
+ 'te-IN':'పాఠశాల ప్రకటన గురించి అడగండి', 'hi-IN':'स्कूल की सूचना के बारे में पूछें',
+ 'ta-IN':'பள்ளி அறிவிப்பைப் பற்றிக் கேளுங்கள்'
+}
+function suggestTopics(){
+ const root=$('topics')
+ root.replaceChildren()
+ if(!familyNotices.length){
+  add(root,'p','No published circulars to search yet.')
+  return
+ }
+ add(root,'small','From your school')
+ const today=schoolDays().today
+ const current=familyNotices.filter(n=>!n.event_date||n.event_date>=today)
+ for(const n of (current.length?current:familyNotices).slice(0,3)){
+  const prompt=$('locale').value==='en-IN'&&n.event_date?'When is '+n.title+'?':n.title
+  const button=add(root,'button',prompt+' · '+n.section)
+  button.className='alt'
+  button.onclick=()=>{
+   $('question').value=prompt
+   ask(n.id)
+  }
+ }
 }
 let recording=null,reading=null
 function stopVoice(){
@@ -152,6 +186,7 @@ function languageChanged(){
  const lang=$('locale').value
  $('question').lang=lang
  $('question').placeholder=questionExamples[lang]
+ suggestTopics()
 }
 function listen(){
  stopVoice()
@@ -231,7 +266,7 @@ const voiceTerms={
  'hi-IN':['Hindi','कब','अंतिम','बैग','है','की','का','तारीख','में','क्या'],
  'ta-IN':['Tamil','எப்போது','கெடு','பை']
 }
-function ask(){
+function ask(selectedId){
  stopVoice()
  const root=$('answer');root.replaceChildren()
  const lang=$('locale').value
@@ -242,16 +277,18 @@ function ask(){
  const terms=new Set(tokens(text).filter(t=>![when,due,bag,...stop].map(x=>x.toLowerCase()).includes(t)))
  const matches=[]
  for(const n of familyNotices){
+  if(selectedId!==undefined&&n.id!==selectedId)continue
   const [label,...lines]=(n.translation||'').split(/\r?\n/)
   const translation=label.trim()===language?lines.join('\n').trim():''
   const content=translation||n.source
   const words=new Set(tokens(n.title+' '+n.source+' '+content+' '+n.tasks.join(' ')))
   const score=[...terms].filter(t=>words.has(t)).length
-  const fact=text.includes(bag)?n.bag?.join(', '):text.includes(due)?n.deadline:text.includes(when)?n.event_date:null
-  if(score||(!terms.size&&fact))matches.push({n,score,content,fact,translation})
+  const query=new Set(tokens(text))
+  const fact=query.has(bag)?n.bag?.join(', '):query.has(due)?n.deadline:query.has(when)?n.event_date:null
+  if(selectedId!==undefined||(terms.size?score===terms.size:fact))matches.push({n,score,content,fact,translation})
  }
  matches.sort((a,b)=>b.score-a.score)
- if(!matches.length)add(root,'p','No matching school notice. Try a topic from the circular or ask staff.')
+ if(!matches.length)add(root,'p','I couldn’t find a matching announcement in your school circulars. Try a notice title or check with your teacher.')
  for(const m of matches.slice(0,3)){
   const card=add(root,'article','')
   add(card,'small','Circular #'+m.n.id+' · '+m.n.section)

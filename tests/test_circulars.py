@@ -50,6 +50,54 @@ class CircularFlow(unittest.TestCase):
         self.assertEqual(res.status_code, code, res.text)
         return res.json()
 
+    def test_evening_reminders(self):
+        from datetime import datetime
+        from scripts.family_reminders import INDIA, run
+        from app.reminders import Preferences, upcoming
+
+        today = datetime(2027, 1, 14, 18, tzinfo=INDIA)
+        contacts = {"1:1": {"email": "test@example.invalid", "whatsapp": "10000000000"}}
+        sent = []
+
+        def send(channel, address):
+            sent.append(channel)
+            if channel == "whatsapp":
+                raise TimeoutError()
+
+        self.call("GET", "reminders", self.teacher, 401)
+        self.call("PUT", "reminders", self.parent, 422, json={"hour": 21})
+        self.call("PUT", "reminders", self.parent, 422, json={"parent": 2})
+        self.call("POST", "groups", self.admin, json=dict(username="family", section="5A"))
+        self.call("POST", "groups", self.admin, json=dict(username="second", section="5B"))
+        notice = dict(self.body, event_date="2027-01-15", bring_on="2027-01-15", bag=["Bottle"])
+        self.call("POST", "drafts", self.admin, 201, json=notice)
+        self.call("POST", "1/publish", self.admin)
+        self.assertFalse(run(main.db, today, contacts, send)["eligible"])
+        settings = dict(email=True, whatsapp=True)
+        self.call("PUT", "reminders", self.parent, json=settings)
+        self.assertFalse(self.call("GET", "reminders", self.other)["email"])
+        self.call("PUT", "reminders", self.other, json=settings)
+        with main.db() as c:
+            self.assertEqual(upcoming(c, 1, 1, Preferences(), today.date()),
+                             [(1, ["event", "deadline", "packing"])])
+            self.assertFalse(upcoming(c, 2, 1, Preferences(), today.date()))
+            self.assertFalse(upcoming(c, 1, 2, Preferences(), today.date()))
+        for hour in (17, 21):
+            self.assertFalse(run(main.db, today.replace(hour=hour), contacts, send)["eligible"])
+        self.assertEqual(run(main.db, today, {}, send)["unavailable"], 2)
+        self.assertEqual(run(main.db, today, contacts)["eligible"], 2)
+        report = run(main.db, today, contacts, send)
+        self.assertEqual((report["accepted"], report["uncertain"]), (1, 1))
+        run(main.db, today, contacts, send)
+        self.assertEqual(sent, ["email", "whatsapp"])
+        self.call("PUT", "1/bag", self.parent, json={"packed": [0]})
+        self.call("PUT", "1/progress", self.parent, json=dict(done=[0], acknowledge=False))
+        with main.db() as c:
+            self.assertFalse(upcoming(c, 1, 1, Preferences(events=False), today.date()))
+        self.call("POST", "groups", self.admin, json=dict(username="family", section="5A", remove=True))
+        with main.db() as c:
+            self.assertFalse(upcoming(c, 1, 1, Preferences(), today.date()))
+
     def test_publication(self):
         other_admin = self.account("another", "school_admin", 2)
         group = dict(username="family", section="5A")

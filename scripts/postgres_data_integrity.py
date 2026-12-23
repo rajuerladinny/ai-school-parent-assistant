@@ -15,7 +15,7 @@ def verify_data(source, restored):
     from scripts.migrate_sqlite_to_postgres import TABLES
     counts = {}
     tables = dict(TABLES)
-    for table in ("circular_groups", "circulars", "circular_receipts", "family_reports"):
+    for table in ("circular_groups", "circulars", "circular_receipts", "family_reports", "reminder_preferences", "reminder_attempts"):
         query = "SELECT to_regclass(%s)"
         if source.execute(query, (table,)).fetchone()[0]:
             columns = source.execute("SELECT column_name FROM information_schema.columns "

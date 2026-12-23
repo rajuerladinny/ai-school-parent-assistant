@@ -70,6 +70,11 @@ progress::-moz-progress-bar{background:#00897b}
 @media(min-width:650px){.tabs{grid-template-columns:repeat(6,1fr)}.tabs button{padding:12px 2px}article,form,details{padding:24px}}
 @media(max-width:420px){main{padding:12px}article,form,details{padding:15px}.hero,.scene{padding:16px 88px 16px 14px}.art{width:76px}h1{font-size:25px}}
 @media(max-width:360px){.tabs button{font-size:12px}.art{width:55px}.hero,.scene{padding-right:65px}}
+#preferences label{padding:9px 0}
+#preferences h2{margin-top:10px}
+#topics button{font-size:14px;margin:4px 0 8px;text-align:left;overflow-wrap:anywhere}
+#brief .nextEvent{margin-top:12px;border-radius:12px;padding:12px;background:#f4f1ff}
+#brief:not([hidden]) ~ #cards .emptyInbox{display:none}
 </style><svg width="0" height="0" aria-hidden="true" style="position:absolute">
 <defs>
  <linearGradient id="gold" x2="0" y2="1"><stop stop-color="#fff27d"/><stop offset="1" stop-color="#ffab23"/></linearGradient>
@@ -130,7 +135,8 @@ progress::-moz-progress-bar{background:#00897b}
 <section hidden id="meeting"><h2>Prepare for a meeting</h2><p>Only your family account can read your saved questions and notes.</p><div id="meetings"></div></section>
 <section hidden id="voice"><article><h2>Ask about a circular</h2>
 <label>Language<select id="locale"><option value="en-IN">English</option><option value="te-IN">తెలుగు</option><option value="kn-IN">ಕನ್ನಡ</option><option value="hi-IN">हिन्दी</option><option value="ta-IN">தமிழ்</option></select></label>
-<label>Your question<input id="question" placeholder="When is Sports Day?" maxlength="300"></label>
+<div id="topics"></div>
+<label>Your question<input id="question" placeholder="Ask about a school notice" maxlength="300"></label>
 <small>On-device voice only. Use typed questions if your browser lacks a local speech engine.</small>
 <button id="listen" class="alt">Tap to speak</button><button hidden id="stopVoice" class="alt">Stop audio</button><p id="voiceStatus" role="status"></p><button id="ask">Find in my circulars</button>
 <div id="answer" aria-live="polite"></div></article></section></section>
@@ -150,7 +156,21 @@ progress::-moz-progress-bar{background:#00897b}
 <label>Homework to bring · one per line<textarea name="homework" rows="2" placeholder="Completed science worksheet"></textarea></label>
 <label>Optional translation · first line must be Hindi, Tamil, Telugu or Kannada for voice search<textarea name="translation" placeholder="Telugu&#10;Translated announcement"></textarea></label><label>Replaces published notice number (optional)<input type="number" min="1" name="replaces"></label>
 <button>Save for admin review</button></form></div>
-<div hidden id="feed"><div id="inboxBar" class="bar"><h2 id="heading">My notices</h2><div><button id="refresh" class="alt">Refresh</button></div></div><div id="brief"></div><div id="bags"></div><div id="cards"></div></div>
+<div hidden id="feed"><div id="inboxBar" class="bar"><h2 id="heading">My notices</h2><div><button id="refresh" class="alt">Refresh</button></div></div><div id="brief"></div>
+<details id="reminders" hidden><summary>Evening reminders</summary>
+<form id="preferences">
+<p>Choose what to include in one daily reminder for tomorrow.</p>
+<label><input type="checkbox" name="events">Upcoming events</label>
+<label><input type="checkbox" name="tasks">Deadlines, homework and fees</label>
+<label><input type="checkbox" name="packing">Unpacked school items</label>
+<label>Evening time in India<select name="hour">
+<option value="16">4 PM</option><option value="17">5 PM</option><option value="18">6 PM</option><option value="19">7 PM</option><option value="20">8 PM</option>
+</select></label>
+<h2>Delivery preferences</h2>
+<label><input type="checkbox" name="email">Email</label>
+<label><input type="checkbox" name="whatsapp">WhatsApp</label>
+<p><small>Preview only. Delivery requires a verified contact and a configured school service. Uncheck both channels and save to opt out.</small></p>
+<button>Save reminders</button></form></details><div id="bags"></div><div id="cards"></div></div>
 <script src="/family.js"></script>
 <script>
 const $=id=>document.getElementById(id),api='/api/circulars'
@@ -271,7 +291,12 @@ function schoolDays(){
 function showBrief(items,{today,tomorrow}=schoolDays()){
  const brief=$('brief')
  brief.replaceChildren()
- if(!items.length)return
+ if(!items.length){
+  const empty=add(brief,'article','')
+  add(empty,'h2','No circulars yet')
+  add(empty,'p','School updates and reminders will appear here when your school publishes a notice.')
+  return
+ }
  const panel=add(brief,'article','')
  const banner=add(panel,'div','')
  banner.className='hero'
@@ -297,12 +322,22 @@ function showBrief(items,{today,tomorrow}=schoolDays()){
   const kind=event?(tasks.length?'Event & tasks due':'Event'):'Tasks due'
   add(row,'small',[when,kind,n.section].join(' · '))
   add(row,'strong',n.title)
+  add(row,'small','Circular #'+n.id)
   if(tasks.length){
    const list=add(row,'ul','')
    for(const task of tasks)add(list,'li',task)
   }
  }
- if(!rows.some(row=>row.tasks.length))add(panel,'p','No pending checklist items due through tomorrow.')
+ const pending=items.some(n=>n.tasks.length>n.done.length||((n.bring_on||'')>=today&&n.bag?.length>n.packed.length))
+ if(!pending&&!unread&&!rows.length)add(panel,'p','You’re all caught up!')
+ else if(!rows.some(row=>row.tasks.length))add(panel,'p','No pending checklist items due through tomorrow.')
+ const future=items.filter(n=>n.event_date>tomorrow).sort((a,b)=>a.event_date.localeCompare(b.event_date))
+ for(const n of future.slice(0,3)){
+  const next=add(panel,'div','')
+  next.className='nextEvent'
+  add(next,'small','Upcoming · '+n.event_date+' · '+n.section+' · Circular #'+n.id)
+  add(next,'div',n.title)
+ }
 }
 function showBags(items){
  const root=$('bags');root.replaceChildren()
@@ -326,7 +361,10 @@ function showBags(items){
   }
   update()
   add(box,'button','Save packing list').onclick=action(async()=>{
-   await request(api+'/'+n.id+'/bag','PUT',{packed:boxes.flatMap((b,i)=>b.checked?[i]:[])})
+   const packed=boxes.flatMap((b,i)=>b.checked?[i]:[])
+   await request(api+'/'+n.id+'/bag','PUT',{packed})
+   n.packed=packed
+   showBrief(items)
    return 'Packing list saved.'
   })
  }
@@ -336,7 +374,7 @@ async function refresh(){
  await loadFamily(items)
  if(parent)showBags(items)
  const root=$('cards');root.replaceChildren()
- if(!items.length)add(root,'article','No circulars yet.')
+ if(!items.length)add(root,'article','No circulars yet.').className='emptyInbox'
  for(const n of items){
  const card=add(root,'article','')
  add(card,'small','#'+n.id+' · '+n.section+' · '+(n.published?'Published':'Draft')+(n.replaces?' · Updates #'+n.replaces:''))

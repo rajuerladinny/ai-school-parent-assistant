@@ -132,6 +132,17 @@ def walk(url):
                 page.wait_for_selector("text=Published to 1")
             else:
                 page.wait_for_selector("text=Tomorrow’s bag")
+                page.click("#reminders summary")
+                assert not page.is_checked("#preferences [name=email]")
+                page.select_option("#preferences [name=hour]", "19")
+                page.uncheck("#preferences [name=packing]")
+                page.click("#preferences button")
+                page.wait_for_selector("text=Reminder preferences saved.")
+                page.click("#refresh")
+                page.wait_for_selector("#msg:empty", state="attached")
+                assert not page.is_checked("#preferences [name=packing]")
+                assert page.input_value("#preferences [name=hour]") == "19"
+                page.click("#reminders summary")
                 page.check("#bags label:first-of-type input")
                 page.click("text=Save packing list")
                 page.wait_for_selector("text=Packing list saved.")
@@ -173,6 +184,22 @@ def walk(url):
                 page.click("#ask")
                 page.wait_for_selector("#answer >> text=खेल दिवस कल है")
                 check_local_speech(page)
+                page.evaluate("""() => {
+                    familyNotices=[{...originalItems[0],title:'Annual Day',source:'School concert',
+                                    tasks:[],translation:'',done:[],acknowledged:true}]
+                    suggestTopics()
+                }""")
+                assert "Sports Day" not in page.inner_text("#topics")
+                page.fill("#question", "When is Sports Day?")
+                page.click("#ask")
+                page.wait_for_selector("#answer >> text=matching announcement")
+                assert page.locator("#answer article").count() == 0
+                page.click("#topics button")
+                assert page.inner_text("#answer h2") == "Annual Day"
+                page.evaluate("familyNotices=[];suggestTopics()")
+                assert not page.locator("#topics button").count()
+                page.evaluate("familyNotices=originalItems;suggestTopics()")
+
                 page.click("[data-view=home]")
                 # A different date or section must still get its own entry.
                 page.evaluate("""() => {
