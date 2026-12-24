@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field, SecretStr
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from . import auth, circulars, database_config, demo, main, pilot_roster, staff_auth
+from . import pilot_setup_ui
 from .pilot_limits import PreviewLimit
 
 
@@ -128,6 +129,9 @@ app.include_router(circulars.router(main.db, postgres=True, pilot_guard=active))
 
 
 
+pilot_setup_ui.register(app, main.db)
+
+
 class Roster(BaseModel):
     content: str = Field(max_length=60000)
     apply: bool = Field(default=False, strict=True)
@@ -138,6 +142,13 @@ def import_links(item: Roster, authorization: str | None = Header(None)):
     with main.db() as c:
         admin = staff_auth.principal(c, authorization, ("school_admin",))
         return pilot_roster.link(c, admin["school_id"], item.content, item.apply)
+
+
+@app.post("/api/pilot/enrol")
+def enrol(item: Roster, authorization: str | None = Header(None)):
+    with main.db() as c:
+        admin = staff_auth.principal(c, authorization, ("school_admin",))
+        return pilot_roster.enrol(c, admin["school_id"], item.content, item.apply)
 
 
 def identity(c, authorization):
@@ -153,12 +164,12 @@ def identity(c, authorization):
 def session(authorization: str | None = Header(None)):
     with main.db() as c:
         user = identity(c, authorization)
-        school = c.execute("SELECT name FROM schools WHERE id=?", (user["school_id"],)).fetchone()[0]
+        settings = pilot_setup_ui.profile(c, user["school_id"])
         sections = []
         if user["role"] == "staff":
             sections = [x[0] for x in c.execute("""SELECT section FROM pilot.assignments
                         WHERE school=? AND teacher=? ORDER BY section""", (user["school_id"], user["id"]))]
-        return {"school": school, "name": user["display_name"], "role": user["role"], "sections": sections}
+        return {"school": settings["title"], "profile": settings, "name": user["display_name"], "role": user["role"], "sections": sections}
 
 
 @app.post("/api/chat")
