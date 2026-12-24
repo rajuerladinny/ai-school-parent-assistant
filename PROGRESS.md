@@ -145,3 +145,11 @@ The pilot register records Present, Absent or Late for a linked child. Families 
 ## M35 · 24 December 2026
 
 Per-student assignments accept one text response and one staff review. The integration test checked access, repeat submissions and visibility. Browser tests use fictional students only. Install pilot/classroom.sql before enabling this version.
+
+## M36–M37 · 24 December 2026
+
+Parent-only weekly review shows assessment dates, score differences and a local linear trend after three dates. No predicted grades. A saved weekly focus and session length use the next homework deadline or lowest subject as an editable suggestion. Scoped API tests and both browser sizes passed.
+
+## M38 · 24 December 2026
+
+A family and its assigned teaching team share the latest 50 in-app messages for a child. A teacher offers a 15-minute appointment in India time. Only the linked family can book. Tested cross-class and cross-school denial and duplicate reservation handling. No external calendar or message is sent.
