@@ -232,11 +232,73 @@
      if(m.points_per_week!==null)add(report,'p','Estimated trend across '+m.observations+' assessment dates · '+m.points_per_week+' points per week')
     }
     for(const task of data.due)add(report,'p','Due '+task.due+' · '+task.assignment)
+    const falling=data.subjects.filter(s=>s.observations>=3&&s.points_per_week<0&&s.change<0)
+    for(const subject of falling){
+     const warning=add(report,'article','')
+     add(warning,'strong','Check in about '+subject.subject)
+     add(warning,'p','The latest result and the overall trend are down. Ask the teacher whether the assessments covered similar material.')
+    }
+    const practice=add(report,'details','')
+    practice.id='practice'
+    add(practice,'summary','Maths practice and guided hints')
+    const choice=add(add(practice,'label','Topic'),'select','')
+    for(const topic of ['Fractions','Multiplication','Subtraction'])add(choice,'option',topic).value=topic
+    if(/multipli/i.test(data.suggestion))choice.value='Multiplication'
+    if(/subtract/i.test(data.suggestion))choice.value='Subtraction'
+    const sheet=add(practice,'div','')
+    function generate(){
+     sheet.replaceChildren()
+     const variants=Array.from({length:9},(_,i)=>i+2)
+     const random=n=>Math.floor(Math.random()*n)
+     for(let i=1;i<=5;i++){
+      const a=variants.splice(random(variants.length),1)[0], b=2+random(8)
+      let question,answer,hints
+      if(choice.value==='Fractions'){
+       question='What is 1/'+a+' of '+a*b+'?'
+       answer=b
+       hints=['Split the total into '+a+' equal groups.','Which number times '+a+' gives '+a*b+'?']
+      }else if(choice.value==='Multiplication'){
+       question=a+' × '+b
+       answer=a*b
+       hints=['Think of '+a+' equal groups of '+b+'.','Add '+b+' to '+(a-1)+' × '+b+'.']
+      }else{
+       question=(a*10+b)+' − '+(b+1)
+       answer=a*10-1
+       hints=['Subtract '+b+' first.','You now have '+a*10+'. Take one more away.']
+      }
+      const card=add(sheet,'article','')
+      const form=add(card,'form','')
+      const field=add(add(form,'label',i+'. '+question),'input','')
+      field.type='number';field.required=true
+      add(form,'button','Check answer')
+      const explain=add(form,'button','Hint')
+      explain.type='button'
+      const feedback=add(card,'p','')
+      feedback.setAttribute('aria-live','polite')
+      let level=0
+      explain.onclick=()=>{feedback.textContent=hints[Math.min(level++,1)]}
+      form.onsubmit=e=>{
+       e.preventDefault()
+       feedback.textContent=Number(field.value)===answer?'Correct. Explain how you found it.':'Try again. '+hints[Math.min(level++,1)]
+      }
+     }
+    }
+    choice.onchange=generate
+    generate()
+    add(practice,'button','New worksheet').onclick=generate
+    const print=add(practice,'button','Print worksheet')
+    print.onclick=()=>{
+     const paper=add(document.body,'div','')
+     paper.id='worksheetPaper'
+     add(paper,'h1',choice.value)
+     for(const label of sheet.querySelectorAll('label'))add(paper,'p',label.textContent+'   __________')
+     try{window.print()}finally{paper.remove()}
+    }
     add(report,'h2',data.plan?'Your study plan':'Suggested study plan')
     add(report,'p','Start with the next deadline, then the lowest recent subject score. Edit the focus before saving.')
     const form=add(report,'form','')
     const focus=add(add(form,'label','Study focus'),'input','')
-    focus.value=data.plan?.focus||data.suggestion
+    focus.id='studyFocus';focus.value=data.plan?.focus||data.suggestion
     focus.maxLength=120
     focus.required=true
     const minutes=add(add(form,'label','Minutes per session'),'input','')
@@ -251,7 +313,7 @@
     }
     form.oninput=preview
     preview()
-    add(form,'button','Save study plan')
+    add(form,'button','Save study plan').id='savePlan'
     form.onsubmit=action(async()=>{
      await request(path,'PUT',{focus:focus.value,minutes:Number(minutes.value)})
      await load()
@@ -318,6 +380,64 @@
     add(thread,'button','Refresh conversation').onclick=action(load)
    }
    const update=()=>load().catch(()=>{thread.textContent='Reopen to retry.'})
+   panel.ontoggle=update
+   picker.addEventListener('change',update)
+   classroom.addEventListener('refresh',update)
+  }
+  if(role==='school_admin'||isParent){
+   const panel=add(classroom,'details','')
+   panel.id='services'
+   add(panel,'summary','Bus updates and fees')
+   const area=add(panel,'div','')
+   let version=0
+   const show=async()=>{
+    const seq=++version
+    area.replaceChildren()
+    if(!panel.open||!picker.value)return
+    const id=picker.value
+    const data=await request(baseUrl+'services')
+    if(seq!==version)return
+    const record=data.items.find(x=>String(x.child)===id)||{}
+    add(area,'h2','Bus updates')
+    add(area,'p','School office updates · Refresh for the latest stop.')
+    if(record.route){
+     add(area,'strong',record.route+' · '+record.stage+' · '+record.stop)
+     add(area,'p','Updated '+new Date(record.updated).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})+' IST')
+    }else add(area,'p','No route information yet.')
+    function editor(labels,button){
+     const form=add(area,'form','')
+     for(const [key,label,type] of labels){
+      const control=add(add(form,'label',label),type==='select'?'select':'input','')
+      control.name=key
+      control.required=true
+      if(type==='select'){
+       for(const stage of ['Departed','Approaching','Arrived','Delayed','Cancelled'])add(control,'option',stage).value=stage
+      }else{
+       control.type=type
+       if(type==='number'){control.min=0;control.max=1000000}
+       control.maxLength=key==='route'?36:60
+      }
+      if(record[key]!=null)control.value=record[key]
+     }
+     add(form,'button',button)
+     form.onsubmit=action(async()=>{
+      const body=Object.fromEntries(new FormData(form))
+      if('amount' in body)body.amount=Number(body.amount)
+      await request(baseUrl+'services/'+id,'PUT',body)
+      await show()
+      return 'Saved.'
+     })
+    }
+    if(!isParent)editor([['route','Route','text'],['stop','Stop','text'],['stage','Status','select']],'Update bus')
+    add(area,'h2','Current school balance')
+    if(record.amount!=null){
+     add(area,'strong',record.reference+' · ₹'+record.amount)
+     add(area,'p',!record.amount?'No balance due':(record.due<data.today?'Overdue since ':record.due===data.today?'Due today · ':'Due by ')+record.due)
+    }else add(area,'p','No fee statement yet.')
+    if(!isParent)editor([['reference','Statement label','text'],['amount','Outstanding rupees','number'],['due','Due date','date']],'Update balance')
+    add(area,'button','Refresh updates').onclick=action(show)
+   }
+   const update=()=>show().catch(()=>{area.textContent='Reopen to retry.'})
    panel.ontoggle=update
    picker.addEventListener('change',update)
    classroom.addEventListener('refresh',update)

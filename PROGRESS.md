@@ -161,3 +161,11 @@ Channel-specific previews do not include student details. Rehearsed a successful
 ## M40 · 24 December 2026
 
 Pilot readiness checks cover every new table and required enrolment functions. On a disposable PostgreSQL cluster the restore test found all six new tables. Two focused restore and delivery tests passed. The pilot remains fictional. School approval, signed-off retention periods, real provider checks and an operational recovery drill remain open.
+
+## M41–M43 · 24 December 2026
+
+The weekly review flags a negative trend and a declining latest score after three dates. Five-question printable maths practice supports unit fractions, multiplication and subtraction. Hints are generated locally from the question. Both browser sizes passed the answer and hint flow after giving study-plan fields unique identifiers. These are deterministic teaching aids.
+
+## M44–M46 · 24 December 2026
+
+Admins post a family-specific bus stage and current fee balance. Families can refresh and see the update timestamp and due status. No GPS feed, transactions or external alerts. Attendance and due-homework prompts support English, Hindi, Telugu and Kannada. Free-form translation is outside scope. The test checks a Telugu response and another school and family.

@@ -189,6 +189,27 @@
   dismiss.className='alt'
   dismiss.onclick=()=>{hiddenTips.add(id(c));suggest()}
  }
+ const classWords={
+  'hi-IN':['आज की उपस्थिति','आज का होमवर्क','उपस्थित','अनुपस्थित','देर से','कोई रिकॉर्ड नहीं'],
+  'kn-IN':['ಇಂದಿನ ಹಾಜರಾತಿ','ಇಂದಿನ ಮನೆಕೆಲಸ','ಹಾಜರು','ಗೈರು','ತಡವಾಗಿ','ದಾಖಲೆ ಇಲ್ಲ'],
+  'te-IN':['నేటి హాజరు','ఈ రోజు ఇంటి పని','హాజరు','గైర్హాజరు','ఆలస్యం','వివరాలు లేవు'],
+  'en-IN':["Today's attendance","Homework due today","Present","Absent","Late","No records"]
+ }
+ function classLabels(){
+  return classWords[lang.value]||(!languages[lang.value]?classWords['en-IN']:null)
+ }
+ async function answerClass(q,labels){
+  const seq=++sequence
+  const selected=profile()?.id
+  try{
+   const data=await request('/api/pilot/classroom')
+   if(seq!==sequence)return
+   const names=new Map(data.students.filter(s=>!selected||selected===s.id).map(s=>[s.id,s.name+' · '+s.section]))
+   const lines=q===labels[0]?data.attendance.filter(a=>a.day===data.today&&names.has(a.child)).map(a=>names.get(a.child)+' · '+labels[{Present:2,Absent:3,Late:4}[a.status]]):
+    data.homework.filter(t=>names.has(t.child)&&!t.submission&&t.due===data.today).map(t=>names.get(t.child)+' · '+t.assignment)
+   speakable(bubble([data.today,...(lines.length?lines:[labels[5]])].join('\n')))
+  }catch{if(seq===sequence)bubble('Could not load classroom records.')}
+ }
  function syncContext(){
   suggest()
   if(activeScope!==scope()){activeScope=scope();reset();return}
@@ -199,6 +220,9 @@
   const w=languages[lang.value]
   thread.querySelector('h2').textContent=w?.[1]||'How can I help today?'
   thread.querySelector('p').textContent=w?(parent?w[10]:w[11]):'Use the current selection or ask about school policies. Changing child or role clears this chat.'
+  if(pilot&&parent&&classLabels()){
+   for(const label of classLabels().slice(0,2))add(root,'button',label).onclick=()=>send(label)
+  }
   if(role==='staff'){
    for(const q of ['Which classes can I teach?','How do I publish homework?','What are school timings?'])add(root,'button',q).onclick=()=>send(q)
    return
@@ -356,6 +380,7 @@
   if(q.length<3){hint.textContent='Please enter at least three characters.';return}
   input.value=''
   bubble(q,'sent')
+  if(pilot&&role==='parent'&&classLabels()?.slice(0,2).includes(q))return answerClass(q,classLabels())
   if(pilot){
    const seq=++sequence
    const paths=role==='parent'?['/reports','/reminders']:role==='school_admin'?['/insights']:[]

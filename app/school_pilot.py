@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field, SecretStr
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from . import auth, circulars, database_config, demo, main, pilot_roster, staff_auth
-from . import pilot_setup_ui, classroom, pilot_learning, pilot_contact
+from . import pilot_setup_ui, classroom, pilot_learning, pilot_contact, pilot_services
 from .pilot_limits import PreviewLimit
 
 
@@ -39,7 +39,7 @@ def ready():
             raise RuntimeError("Invalid pilot schema")
         if c.execute("SELECT has_table_privilege('pilot.changes','SELECT')").fetchone()[0]:
             raise RuntimeError("Audit access must be restricted")
-        for table in ("profiles","assignments","attendance","homework","plans","contact","meetings"):
+        for table in ("profiles","assignments","attendance","homework","plans","contact","meetings","services"):
             c.execute(f"SELECT * FROM pilot.{table} LIMIT 0")
         if not c.execute("""SELECT has_function_privilege('pilot.enrol(bigint,text,text)','EXECUTE')
                     AND has_function_privilege('pilot.redeem(text,text,text)','EXECUTE')""").fetchone()[0]:
@@ -168,6 +168,7 @@ def identity(c, authorization):
 classroom.register(app, main.db, identity)
 pilot_learning.register(app, main.db, identity)
 pilot_contact.register(app, main.db, identity)
+pilot_services.register(app, main.db, identity)
 
 
 @app.get("/api/pilot/session")

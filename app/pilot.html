@@ -10,6 +10,12 @@ header{margin:10px 0}
 header a{font-size:17px}
 header svg{flex:none}
 @media(max-width:360px){header{flex-wrap:wrap}header a{width:100%}}
+#worksheetPaper{display:none}
+@media print{
+ body:has(#worksheetPaper)>*:not(#worksheetPaper){display:none!important}
+ #worksheetPaper{display:block}
+ #worksheetPaper p{margin:32pt 0}
+}
 </style>
 <div id="pilotNote">School pilot · Fictional records only. Changes are saved. Do not enter real student or contact details.</div>
 <details id="activateBox"><summary>Activate invitation or reset password</summary>
