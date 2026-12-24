@@ -83,3 +83,25 @@ M21 isolates PostgreSQL behind an authenticated service. M22 adds expiring invit
 ### Acceptance and exclusions
 
 See pilot/README.md for the authenticated fictional rehearsal and launch conditions. Real parent invitations, external notification providers, production compliance and the 30-day school trial remain outside this rehearsal.
+
+## Phase 4 · School readiness
+
+| Milestone | Acceptance |
+|---|---|
+| M31 | Teacher draft, school approval, family checklist and explicit receipt verified on phone and desktop. |
+| M32 | Admin configures school identity, logo and class sections. |
+| M33 | Admin previews a spreadsheet, creates family accounts and links students atomically. |
+| M34 | Teachers record attendance for assigned classes. Families see absences. |
+| M35 | Assign homework and accept submissions with review. |
+| M36 | Explain weekly subject trends using available assessment evidence. |
+| M37 | Offer a study plan parents can adjust. |
+| M38 | School-scoped conversations and meeting reservations. |
+| M39 | Opt-in delivery, provider checks and retry handling. Keep real sends disabled for rehearsal. |
+| M40 | Isolation, data retention, recovery and pilot readiness review. |
+
+## Phase 5 · Learning and school operations
+
+M41 early warnings, M42 practice worksheets, M43 guided tutoring, M44 bus updates,
+M45 fees and reminders, M46 English, Hindi, Telugu and Kannada, M47 lesson planning,
+M48 parent engagement, M49 management analytics and M50 Android readiness.
+Use only synthetic records until a school confirms participation. No paid provider or real outbound messages.

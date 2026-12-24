@@ -145,7 +145,8 @@ def test_policy_and_recovery(school):
         assert client.get(preview,headers=east).status_code==200
 
 
-def test_walk(school):
+@pytest.mark.parametrize("width",[390,1440])
+def test_walk(school,width):
     import os
     import socket
     import threading
@@ -173,7 +174,7 @@ def test_walk(school):
             assert server.started
             url="http://127.0.0.1:"+str(sock.getsockname()[1])
             browser=pw.chromium.launch(executable_path=os.environ.get("CHROMIUM_PATH"))
-            page=browser.new_page(viewport={"width":390,"height":844})
+            page=browser.new_page(viewport={"width":width,"height":844 if width==390 else 960})
             page.set_default_timeout(8000)
             errors=[]
             page.on("pageerror",lambda e:errors.append(str(e)))
@@ -182,7 +183,7 @@ def test_walk(school):
             def shot(name):
                 assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
                 if out:
-                    page.screenshot(path=out+"/Pilot-"+name+".png",animations="disabled")
+                    page.screenshot(path=out+"/M31-"+str(width)+"-"+name+".png",animations="disabled")
 
             def login(name):
                 page.goto(url)
@@ -207,6 +208,9 @@ def test_walk(school):
             page.fill("#draft [name=tasks]","Bring a seed packet")
             page.click("#draft button")
             expect(page.locator("#cards")).to_contain_text("Garden club")
+            expect(page.locator('#cards button:has-text("Review & publish")')).to_have_count(0)
+            login("family")
+            expect(page.locator("#cards")).not_to_contain_text("Garden club")
             login("director")
             shot("Admin")
             page.click('#cards button:has-text("Review & publish")')
@@ -226,6 +230,13 @@ def test_walk(school):
             expect(page.locator("#login")).to_be_visible()
             login("family")
             expect(page.locator("#cards input[type=checkbox]").first).to_be_checked()
+            ack=page.locator("#cards [data-ack]").first
+            expect(ack).to_be_visible()
+            ack.click()
+            expect(page.locator("#cards")).to_contain_text("✓ Acknowledged")
+            login("director")
+            expect(page.locator("#cards")).to_contain_text("1 of 1 acknowledged")
+            shot("Receipt")
             assert not errors,errors
             browser.close()
         finally:
