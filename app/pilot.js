@@ -442,6 +442,59 @@
    picker.addEventListener('change',update)
    classroom.addEventListener('refresh',update)
   }
+  if(role==='staff'){
+   const panel=add($('teacherBox'),'details','')
+   panel.id='lesson'
+   add(panel,'summary','Plan a lesson')
+   const form=add(panel,'form','')
+   const topic=add(add(form,'label','Learning goal'),'input','')
+   topic.maxLength=100;topic.required=true
+   const duration=add(add(form,'label','Length in minutes'),'select','')
+   for(const n of [30,40,50])add(duration,'option',n).value=n
+   add(form,'button','Create draft')
+   const result=add(panel,'div','')
+   form.oninput=()=>result.replaceChildren()
+   form.onsubmit=e=>{
+    e.preventDefault()
+    result.replaceChildren()
+    const label=topic.value.trim()
+    if(!label)return
+    const steps=['5 min · Ask what students already know about '+label,
+      '10 min · Model one example and explain each step.',
+      (Number(duration.value)-20)+' min · In pairs, try another example and compare methods.',
+      '5 min · Exit ticket. Explain '+label+' in your own words.']
+    for(const step of steps)add(result,'p',step)
+    add(result,'button','Copy to review form').onclick=()=>{
+     $('upload').elements.text.value=[label,...steps].join('\n')
+     $('upload').elements.text.focus()
+    }
+   }
+  }
+  if(role==='school_admin'){
+   const panel=add(document.body,'details','')
+   $('setupBox').before(panel)
+   panel.id='overview'
+   add(panel,'summary','School overview')
+   const summary=add(panel,'div','')
+   const refresh=async()=>{
+    const d=await request(baseUrl+'overview')
+    summary.replaceChildren()
+    add(summary,'h2','Family engagement · last 7 days')
+    for(const [label,value,total] of [['Opened',d.opened,d.delivered],['Acknowledged',d.acknowledged,d.delivered],['Homework submitted · all time',d.submitted,d.assigned]]){
+     add(summary,'p',label+' · '+value+' of '+total)
+     if(total){
+      const bar=add(summary,'progress','')
+      bar.max=total;bar.value=value;bar.setAttribute('aria-label',label)
+     }
+    }
+    add(summary,'h2','School operations')
+    add(summary,'p',d.families+' linked families · '+d.links+' student links')
+    add(summary,'p','Attendance today · '+d.marked+' recorded · '+d.absent+' absent')
+    add(summary,'p',d.appointments+' upcoming booked meetings')
+   }
+   panel.ontoggle=()=>{if(panel.open)refresh().catch(()=>{summary.textContent='Reopen to retry.'})}
+   add(panel,'button','Refresh overview').onclick=action(refresh)
+  }
   await loadClass()
   window.startPilotAssistant()
  }

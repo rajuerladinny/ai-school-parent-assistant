@@ -55,3 +55,25 @@ def register(app,db,identity):
                     amount=excluded.amount,due=excluded.due,reference=excluded.reference""",
                     (*args,item.amount,item.due,item.reference))
             return {"saved":True}
+
+    @app.get("/api/pilot/overview")
+    def overview(authorization:str|None=Header(None)):
+        with db() as c:
+            user=identity(c,authorization)
+            if user["role"]!="school_admin":
+                raise HTTPException(403)
+            school=user["school_id"]
+            day=today()
+            return c.execute("""SELECT
+               (SELECT count(*) FROM family_children WHERE school=?) AS links,
+               (SELECT count(DISTINCT parent) FROM family_children WHERE school=?) AS families,
+               (SELECT count(*) FROM pilot.attendance WHERE school=? AND day=?) AS marked,
+               (SELECT count(*) FROM pilot.attendance WHERE school=? AND day=? AND status='Absent') AS absent,
+               (SELECT count(*) FROM pilot.homework WHERE school=?) AS assigned,
+               (SELECT count(*) FROM pilot.homework WHERE school=? AND submission IS NOT NULL) AS submitted,
+               (SELECT count(*) FROM pilot.meetings WHERE school=? AND booked AND starts>now()) AS appointments,
+               count(*) AS delivered, coalesce(sum(r.opened),0) AS opened,
+               coalesce(sum(r.acknowledged),0) AS acknowledged
+               FROM circular_receipts r JOIN circulars n ON n.id=r.notice AND n.school=r.school
+               WHERE r.school=? AND n.retired=0 AND n.published>=now()-interval '7 days'""",
+               (school,school,school,day,school,day,school,school,school,school)).fetchone()
