@@ -125,3 +125,7 @@ Authenticated families can use saved circulars, profile progress, marks, meeting
 ## M29–M30 · Fictional rehearsal
 
 Restricted database audit trigger, activation expiry, login budget, recovery, logout and isolated backup restore checks. The fixture covers one administrator, two teachers and 20 families. Rehearse activation, sign-in, review, publishing, scoped answers and a second session. See pilot/README.md for operator setup, limitations and rollback. M30 real-school enrolment awaits school approval.
+
+## M31 · 24 December 2026
+
+Chromium at 390 and 1440 pixels passed the fictional teacher, director and parent walkthrough against disposable PostgreSQL. Drafts stayed hidden until review. Checklist completion persisted across sign-out without implicitly acknowledging a notice. An explicit acknowledgement appeared in the staff receipt count. Run SCHOOL_TEST_MOBILE=1 python -m pytest -q tests/test_school_pilot.py with TEST_POSTGRES_URL and a Chromium executable. Hosted account testing remains separate.
