@@ -129,3 +129,11 @@ Restricted database audit trigger, activation expiry, login budget, recovery, lo
 ## M31 · 24 December 2026
 
 Chromium at 390 and 1440 pixels passed the fictional teacher, director and parent walkthrough against disposable PostgreSQL. Drafts stayed hidden until review. Checklist completion persisted across sign-out without implicitly acknowledging a notice. An explicit acknowledgement appeared in the staff receipt count. Run SCHOOL_TEST_MOBILE=1 python -m pytest -q tests/test_school_pilot.py with TEST_POSTGRES_URL and a Chromium executable. Hosted account testing remains separate.
+
+## M32 · 24 December 2026
+
+Admin setup supports the display name, three built-in logo choices and section suggestions. It changes neither the login slug nor teacher assignments. Profile isolation and 390/1440 Chromium tests passed against local PostgreSQL.
+
+## M33 · 24 December 2026
+
+Paste a selection from Excel or choose a UTF-8 CSV. Direct workbook uploads are excluded. New accounts use a separate flow from existing links and receive single-use codes shown to the administrator. The integration test verified siblings, repeated imports, staff restrictions, two schools and redemption against a disposable database. No invitations sent.

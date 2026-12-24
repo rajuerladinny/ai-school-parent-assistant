@@ -25,6 +25,8 @@ def school(postgres_empty_database, postgres_runtime_login, monkeypatch):
         with psycopg.connect(owner) as c:
             c.execute(Path("pilot/schema.sql").read_text())
             c.execute(Path("pilot/audit.sql").read_text())
+            c.execute(Path("pilot/setup.sql").read_text().replace("school_pilot_runtime", role))
+            c.execute(Path("pilot/enrol.sql").read_text().replace("school_pilot_runtime", role))
             c.execute(Path("pilot/grants.sql").read_text().replace("school_pilot_runtime", role))
         monkeypatch.setenv("SCHOOL_POSTGRES_DSN", owner)
         with pytest.raises(RuntimeError, match="restricted"):
@@ -213,6 +215,25 @@ def test_walk(school,width):
             expect(page.locator("#cards")).not_to_contain_text("Garden club")
             login("director")
             shot("Admin")
+            page.click("#setupBox summary")
+            page.fill("#schoolSetup [name=sections]","5A, 2B")
+            page.select_option("#schoolSetup [name=emblem]","Sun")
+            page.click("#schoolSetup button:not([type])")
+            expect(page.locator("#schoolReview")).to_be_visible()
+            shot("Setup")
+            page.click("#schoolSave")
+            expect(page.locator("#msg")).to_have_text("School settings saved.")
+            page.click("#setupBox summary")
+            page.click("#enrolBox summary")
+            page.fill("#enrolForm textarea","username\tsection\tstudent\tstudent_code\nnewfamily\t2B\tRavi\tS50")
+            page.click("#enrolForm button:not([type])")
+            expect(page.locator("#enrolReview")).to_contain_text("newfamily")
+            shot("Enrol")
+            page.click("#confirmEnrol")
+            expect(page.locator("#newCodes")).to_be_visible()
+            page.click("#clearCodes")
+            expect(page.locator("#newCodes")).to_have_value("")
+            page.click("#enrolBox summary")
             page.click('#cards button:has-text("Review & publish")')
             expect(page.locator("#msg")).to_contain_text("Published")
             login("family")
@@ -290,3 +311,43 @@ def test_privacy(school):
         for _ in range(25):
             response=client.post("/api/pilot/activate",json={})
         assert response.status_code==429
+
+
+def test_profile(school):
+    codes, other = bootstrap(school)
+    with TestClient(school_pilot.app) as client:
+        teacher, admin, parent = [sign_in(client,n,codes[n])
+                                  for n in ("staff/teacher","staff/director","parent/family")]
+        east = sign_in(client,"parent/family",other["parent/family"],"east")
+        url = "/api/pilot/profile"
+        data = dict(title="Oak School", emblem="Leaf", sections=["5A","2B"])
+        for who,status in ((teacher,403),(parent,401)):
+            assert client.put(url,headers=who,json=data).status_code == status
+        assert client.put(url,headers=admin,json=dict(data,sections=["5A","5a"])).status_code==422
+        assert client.put(url,headers=admin,json=data).json()==data
+        session = "/api/pilot/session"
+        assert client.get(session,headers=parent).json()["profile"]==data
+        assert client.get(session,headers=east).json()["school"]=="East Academy"
+        assert client.get(session,headers=teacher).json()["sections"]==["5A"]
+
+
+def test_bulk_families(school):
+    codes, other = bootstrap(school)
+    with TestClient(school_pilot.app) as client:
+        admin = sign_in(client,"staff/director",codes["staff/director"])
+        teacher = sign_in(client,"staff/teacher",codes["staff/teacher"])
+        url = "/api/pilot/enrol"
+        data = "username\tsection\tstudent\tstudent_code\nnewfamily\t5A\tBen\tS8\nnewfamily\t2B\tAda\tS9"
+        def submit(body, apply=True, who=admin):
+            return client.post(url,headers=who,json={"content":body,"apply":apply})
+        assert submit(data,who=teacher).status_code==403
+        assert submit(data+"\nfamily\t5A\tLeo\tS10").status_code==409
+        assert submit(data+"\nother\t5A\t=SUM()\tS10").status_code==422
+        assert submit(data,False).json()==dict(count=2,families=["newfamily"],applied=False)
+        code=submit(data).json()["invitations"]["newfamily"]
+        assert submit(data).status_code==409
+        parent=sign_in(client,"parent/newfamily",code)
+        board=client.get("/api/circulars/dashboard",headers=parent).json()
+        assert len(board["children"])==2
+        east=sign_in(client,"staff/eastadmin",other["staff/eastadmin"],"east")
+        assert submit(data,False,east).status_code==200

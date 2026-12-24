@@ -10,7 +10,8 @@ from .circulars import Membership
 
 def parse(content):
     try:
-        reader = csv.DictReader(io.StringIO(content.lstrip('\ufeff')), strict=True)
+        delimiter = "\t" if "\t" in content.partition("\n")[0] else ","
+        reader = csv.DictReader(io.StringIO(content.lstrip('\ufeff')), strict=True, delimiter=delimiter)
         if reader.fieldnames != ['username','section','student','student_code']:
             raise ValueError()
         seen, names, rows = set(), set(), []
@@ -49,3 +50,29 @@ def link(c,school,content,apply):
             c.execute("INSERT INTO circular_groups VALUES(?,?,?) ON CONFLICT DO NOTHING",args)
             children.link(c,args,item.student,item.student_code)
     return {"count":len(rows),"applied":apply}
+
+
+def enrol(c, school, content, apply):
+    """A separate new-family flow prevents linking to a mistyped existing account."""
+    import hashlib
+    import secrets
+
+    rows = parse(content)
+    names = sorted({item.username for item in rows})
+    collision = HTTPException(409, "Username already exists. Use the existing-family import for links.")
+    for name in names:
+        if c.execute("SELECT id FROM parent_accounts WHERE school_id=? AND username=?",
+                     (school, name)).fetchone():
+            raise collision
+    result = {"count": len(rows), "families": names, "applied": apply}
+    if not apply:
+        return result
+    codes = {}
+    for name in names:
+        code = secrets.token_urlsafe(32)
+        digest = hashlib.sha256(code.encode()).hexdigest()
+        if not c.execute("SELECT pilot.enrol(?,?,?)", (school, name, digest)).fetchone()[0]:
+            raise collision
+        codes[name] = code
+    link(c, school, content, True)
+    return dict(result, invitations=codes)

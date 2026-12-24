@@ -18,6 +18,28 @@ header svg{flex:none}
 <label>Choose password<input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></label>
 <button>Set password</button></form></details>
 <div id="teacherBox" hidden></div>
+<details id="setupBox" hidden><summary>Set up your school</summary>
+<form id="schoolSetup">
+<h2>School identity</h2>
+<label>School display name<input required minlength="2" maxlength="80" name="title"></label>
+<label>School logo<select name="emblem"><option>Book</option><option>Sun</option><option>Leaf</option></select></label>
+<label>Classes and sections, separated by commas<input required name="sections" placeholder="5A, 5B, 6A"></label>
+<p>These options help staff fill in forms. Teacher assignments and family access stay unchanged.</p>
+<button>Review setup</button><div id="schoolReview" hidden><p></p><button type="button" id="schoolSave">Save school</button></div>
+</form></details>
+<datalist id="knownClasses"></datalist>
+<details id="enrolBox" hidden><summary>Invite new families from Excel</summary>
+<form id="enrolForm">
+<p>Copy up to 200 rows from Excel including the header, or choose a UTF-8 CSV. Use new fictional usernames only. Repeat the same username for siblings.</p>
+<label>Choose CSV<input id="csvFile" type="file" accept=".csv,text/csv"></label>
+<label>Excel or CSV rows<textarea name="content" required rows="5" maxlength="60000" placeholder="username,section,student,student_code"></textarea></label>
+<button>Review families</button><p id="enrolReview"></p>
+<button type="button" id="confirmEnrol" hidden>Create accounts and link students</button>
+</form>
+<div id="codesBox" hidden><p>Save these private codes now. Each works once within 24 hours. Nothing was sent.</p>
+<label>Family invitations<textarea id="newCodes" readonly rows="5"></textarea></label>
+<button id="clearCodes" type="button">Clear codes</button></div>
+</details>
 <details id="rosterBox" hidden><summary>Import class links from CSV</summary>
 <form id="roster"><p>Use existing fictional parent accounts, one student per row. Paste up to 200 rows including the header below.</p>
 <label>Roster CSV<textarea rows="5" name="content" required maxlength="60000">username,section,student,student_code
