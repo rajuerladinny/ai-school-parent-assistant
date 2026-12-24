@@ -39,6 +39,11 @@ def ready():
             raise RuntimeError("Invalid pilot schema")
         if c.execute("SELECT has_table_privilege('pilot.changes','SELECT')").fetchone()[0]:
             raise RuntimeError("Audit access must be restricted")
+        for table in ("profiles","assignments","attendance","homework","plans","contact","meetings"):
+            c.execute(f"SELECT * FROM pilot.{table} LIMIT 0")
+        if not c.execute("""SELECT has_function_privilege('pilot.enrol(bigint,text,text)','EXECUTE')
+                    AND has_function_privilege('pilot.redeem(text,text,text)','EXECUTE')""").fetchone()[0]:
+            raise RuntimeError("Missing pilot grants")
         for table in ("circulars", "family_children", "child_progress", "family_reports",
                       "circular_groups", "circular_receipts", "reminder_preferences", "knowledge",
                       "parent_accounts", "staff_accounts", "parent_sessions", "staff_sessions"):
@@ -197,5 +202,8 @@ def notifications(authorization: str | None = Header(None)):
         today = datetime.now(ZoneInfo("Asia/Kolkata")).date()
         due = reminders.upcoming(c, user["school_id"], user["id"], prefs, today)
         channels = [name for name in ("email","whatsapp") if getattr(prefs, name)]
-        return {"channels":channels,"hour":prefs.hour,"delivery":"preview",
+        digest = "Open School Assistant to check tomorrow’s reminders."
+        previews = [{"channel": channel, "message": digest,
+                     "status": "preview" if due else "nothing due"} for channel in channels]
+        return {"previews":previews,"outbound":False,"channels":channels,"hour":prefs.hour,"delivery":"preview",
                 "circulars":sorted({notice for notice,_ in due})}

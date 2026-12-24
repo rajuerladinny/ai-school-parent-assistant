@@ -318,6 +318,8 @@ def test_rehearsal_and_restore(school):
         counts=verify(school,copy)
         assert counts['family_children']==counts['circular_receipts']==20
         with psycopg.connect(copy) as c:
+            for relation in ("profiles","attendance","homework","plans","contact","meetings"):
+                assert c.execute("SELECT to_regclass(%s)",("pilot."+relation,)).fetchone()[0]
             assert c.execute("SELECT count(*) FROM pilot.assignments").fetchone()[0]==2
             assert c.execute("SELECT count(*) FROM pilot.invites").fetchone()[0]==0
 
@@ -472,3 +474,31 @@ def test_meetings(school):
         assert client.post(book,headers=parent,json={}).status_code==200
         assert client.post(book,headers=parent,json={}).status_code==409
         assert client.get(path,headers=teacher).json()["slots"][0]["booked"]
+
+
+def test_notification_rehearsal(school,monkeypatch):
+    from scripts import family_reminders as sender
+    from scripts.pilot_setup import connect,issue
+    from datetime import datetime
+    monkeypatch.setenv("SCHOOL_CIRCULARS","1")
+    with connect(school) as c:
+        c.execute(Path("pilot/fictional.sql").read_text())
+        code=issue(c,1,"parent",1)
+    with TestClient(school_pilot.app) as client:
+        user=sign_in(client,"parent/family",code)
+        prefs="/api/circulars/reminders"
+        assert client.put(prefs,headers=user,json={"email":True,"whatsapp":True,"hour":16}).status_code==200
+        data=client.get("/api/pilot/notifications",headers=user).json()
+        assert data["outbound"] is False
+        assert len(data["previews"])==2 and "Aanya" not in str(data)
+        now=datetime.now(sender.INDIA).replace(hour=18)
+        directory={"1:1":{"email":"demo@example.invalid","whatsapp":"10000000000"}}
+        calls=[]
+        def fake(channel,address):
+            calls.append(channel)
+            if channel=="whatsapp":
+                raise TimeoutError()
+        result=sender.run(school_pilot.main.db,now,directory,fake)
+        assert result["accepted"]==result["uncertain"]==1
+        sender.run(school_pilot.main.db,now,directory,fake)
+        assert calls==["email","whatsapp"]
