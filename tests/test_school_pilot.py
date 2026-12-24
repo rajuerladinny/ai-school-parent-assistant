@@ -28,6 +28,8 @@ def school(postgres_empty_database, postgres_runtime_login, monkeypatch):
             c.execute(Path("pilot/setup.sql").read_text().replace("school_pilot_runtime", role))
             c.execute(Path("pilot/enrol.sql").read_text().replace("school_pilot_runtime", role))
             c.execute(Path("pilot/classroom.sql").read_text().replace("school_pilot_runtime", role))
+            c.execute(Path("pilot/learning.sql").read_text().replace("school_pilot_runtime", role))
+            c.execute(Path("pilot/contact.sql").read_text().replace("school_pilot_runtime", role))
             c.execute(Path("pilot/grants.sql").read_text().replace("school_pilot_runtime", role))
         monkeypatch.setenv("SCHOOL_POSTGRES_DSN", owner)
         with pytest.raises(RuntimeError, match="restricted"):
@@ -204,7 +206,7 @@ def test_walk(school,width):
             login("teacher")
             expect(page.locator("#teacherBox")).to_contain_text("5A")
             shot("Teacher")
-            page.click("#classBox summary")
+            page.click("#classBox > summary")
             page.select_option("#attendance select","Absent")
             page.click("#attendance button")
             expect(page.locator("#history")).to_contain_text("Absent")
@@ -213,7 +215,7 @@ def test_walk(school,width):
             expect(page.locator("#workList")).to_contain_text("Draw a seedling")
             page.locator("#classBox").scroll_into_view_if_needed()
             shot("Attendance")
-            page.click("#classBox summary")
+            page.click("#classBox > summary")
             page.fill("#upload textarea","Garden club\nBring a seed packet")
             page.click("#upload button")
             page.fill("#draft [name=section]","5A")
@@ -250,15 +252,26 @@ def test_walk(school,width):
             login("family")
             expect(page.locator("#cards")).to_contain_text("Garden club")
             shot("Family")
-            expect(page.locator("#classBox summary")).to_contain_text("absent today")
-            page.click("#classBox summary")
+            expect(page.locator("#classBox > summary")).to_contain_text("absent today")
+            page.click("#classBox > summary")
             page.select_option("#classStudent",index=1)
             expect(page.locator("#workList")).to_contain_text("Draw a seedling")
             page.fill("#workList textarea","My drawing shows the roots.")
             page.click("#workList button")
             expect(page.locator("#workList")).to_contain_text("Submitted")
             shot("Homework")
-            page.click("#classBox summary")
+            page.click("#weekly summary")
+            page.fill("#weekly input:first-of-type >> nth=0","Plant roots")
+            page.click("#weekly button")
+            expect(page.locator("#weekly")).to_contain_text("Your study plan")
+            shot("Plan")
+            page.click("#weekly summary")
+            page.click("#team summary")
+            page.fill("#team textarea","Can we discuss the garden project?")
+            page.click('#team button:has-text("Send message")')
+            expect(page.locator("#team p").nth(1)).to_have_text("Can we discuss the garden project?")
+            shot("Team")
+            page.click("#classBox > summary")
             page.click("#askFloat")
             page.click('#aiPrompts button:has-text("Summarise")')
             expect(page.locator(".reply").last).to_contain_text("Garden club")
@@ -404,3 +417,58 @@ def test_classroom(school):
         assert view(parent)["homework"][0]["feedback"]=="Great"
         for who in (east,second):
             assert not view(who)["homework"] and not view(who)["attendance"]
+
+
+def test_weekly_learning(school):
+    from datetime import date
+    import json
+    from app.pilot_learning import insights
+    series=insights([dict(assessed=date(2026,2,day),marks=json.dumps([dict(subject="Maths",score=score)]))
+                     for day,score in [(1,61),(8,64),(15,67)]])
+    assert series[0]["points_per_week"]==3 and series[0]["change"]==3
+    codes, other = bootstrap(school)
+    with TestClient(school_pilot.app) as client:
+        teacher,parent,second=[sign_in(client,n,codes[n]) for n in ("staff/teacher","parent/family","parent/second")]
+        east=sign_in(client,"parent/family",other["parent/family"],"east")
+        child=client.get("/api/pilot/classroom",headers=teacher).json()["students"][0]["id"]
+        path=f"/api/pilot/learning/{child}"
+        review=lambda:client.get(path,headers=parent).json()
+        assert review()["subjects"]==[]
+        marks=dict(username="family",section="5A",student="Aanya",student_code="S1",
+                   term="Term 1",assessed="2026-01-01",marks=[dict(subject="Maths",topic="Fractions",score=72)])
+        assert client.post("/api/circulars/reports",headers=teacher,json=marks).status_code==201
+        assert review()["suggestion"]=="Fractions"
+        assert review()["subjects"][0]["points_per_week"] is None
+        plan=dict(minutes=20,focus="Practice halves")
+        for who in (teacher,east,second):
+            assert client.get(path,headers=who).status_code in (403,404)
+            assert client.put(path,headers=who,json=plan).status_code in (403,404)
+        assert client.put(path,headers=parent,json=plan).status_code==200
+        assert review()["plan"]==plan
+
+
+def test_meetings(school):
+    from datetime import datetime,timedelta
+    from app.pilot_contact import IST
+    codes, other = bootstrap(school)
+    with TestClient(school_pilot.app) as client:
+        teacher,parent,second=[sign_in(client,n,codes[n]) for n in ("staff/teacher","parent/family","parent/second")]
+        east=sign_in(client,"staff/eaststaff",other["staff/eaststaff"],"east")
+        child=client.get("/api/pilot/classroom",headers=teacher).json()["students"][0]["id"]
+        path=f"/api/pilot/team/{child}"
+        start=(datetime.now(IST)+timedelta(days=1)).strftime("%Y-%m-%dT10:15")
+        for who in [second,east]:
+            assert client.get(path,headers=who).status_code==404
+            assert client.post(path,headers=who,json=dict(body="Hello")).status_code==404
+        for who in [parent,teacher]:
+            assert client.post(path,headers=who,json=dict(body="Hello")).status_code==200
+        assert len(client.get(path,headers=teacher).json()["messages"])==2
+        offers=path+"/slots"
+        assert client.post(offers,headers=parent,json=dict(starts=start)).status_code==403
+        slot=client.post(offers,headers=teacher,json=dict(starts=start)).json()["id"]
+        assert client.post(offers,headers=teacher,json=dict(starts=start)).status_code==409
+        book=offers+"/"+str(slot)
+        assert client.post(book,headers=second,json={}).status_code==404
+        assert client.post(book,headers=parent,json={}).status_code==200
+        assert client.post(book,headers=parent,json={}).status_code==409
+        assert client.get(path,headers=teacher).json()["slots"][0]["booked"]

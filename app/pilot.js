@@ -201,6 +201,7 @@
    }
    picker.onchange=()=>{$('assignment').reset();$('assignment').elements.day.value=data.today;$('attendance').reset();$('attendance').elements.day.value=data.today;renderClass()}
    renderClass()
+   classroom.dispatchEvent(new Event('refresh'))
   }
   for(const [form,route] of [['attendance','attendance'],['assignment','homework']]){
    $(form).onsubmit=action(async()=>{
@@ -209,6 +210,116 @@
     await loadClass()
     return 'Saved.'
    })
+  }
+  if(isParent){
+   const panel=add($('classBox'),'details','')
+   panel.id='weekly'
+   add(panel,'summary','Weekly learning review')
+   const report=add(panel,'div','')
+   const load=async()=>{
+    report.replaceChildren()
+    if(!panel.open||!picker.value)return
+    const id=picker.value, path=baseUrl+'learning/'+id
+    const data=await request(path)
+    if(id!==picker.value||!panel.open)return
+    report.replaceChildren()
+    add(report,'h2','Week of '+data.week)
+    if(!data.subjects.length)add(report,'p','No assessments available yet.')
+    for(const m of data.subjects){
+     add(report,'strong',m.subject+' · '+m.score+'%')
+     add(report,'p',m.assessed+(m.topic?' · '+m.topic:'')+(m.change===null?' · First result':' · '+(m.change>0?'+':'')+m.change+' points since previous result'))
+     if(m.points_per_week!==null)add(report,'p','Estimated trend across '+m.observations+' assessment dates · '+m.points_per_week+' points per week')
+    }
+    for(const task of data.due)add(report,'p','Due '+task.due+' · '+task.assignment)
+    add(report,'h2',data.plan?'Your study plan':'Suggested study plan')
+    add(report,'p','Start with the next deadline, then the lowest recent subject score. Edit the focus before saving.')
+    const form=add(report,'form','')
+    const focus=add(add(form,'label','Study focus'),'input','')
+    focus.value=data.plan?.focus||data.suggestion
+    focus.maxLength=120
+    focus.required=true
+    const minutes=add(add(form,'label','Minutes per session'),'input','')
+    minutes.type='number';minutes.min=5;minutes.max=60;minutes.required=true
+    minutes.value=data.plan?.minutes||15
+    const steps=add(form,'ol','')
+    function preview(){
+     steps.replaceChildren()
+     for(const verb of ['Review an example','Try it independently','Explain it from memory']){
+      add(steps,'li',verb+' · '+focus.value+' · '+minutes.value+' min')
+     }
+    }
+    form.oninput=preview
+    preview()
+    add(form,'button','Save study plan')
+    form.onsubmit=action(async()=>{
+     await request(path,'PUT',{focus:focus.value,minutes:Number(minutes.value)})
+     await load()
+     return 'Study plan saved.'
+    })
+   }
+   const update=()=>load().catch(()=>{report.textContent='Reopen to retry.'})
+   panel.ontoggle=update
+   picker.addEventListener('change',update)
+   classroom.addEventListener('refresh',update)
+  }
+  if(role==='staff'||isParent){
+   const panel=add(classroom,'details','')
+   panel.id='team'
+   add(panel,'summary','Class messages and meetings')
+   const thread=add(panel,'div','')
+   let generation=0
+   const load=async()=>{
+    const version=++generation
+    thread.replaceChildren()
+    if(!panel.open||!picker.value)return
+    const path=baseUrl+'team/'+picker.value
+    const data=await request(path)
+    if(version!==generation)return
+    add(thread,'p','Shared with this family and all teachers assigned to this class. Use fictional details only.')
+    for(const m of data.messages){
+     add(thread,'strong',m.from_family?'Family':'Class teacher')
+     add(thread,'p',m.body)
+    }
+    const form=add(thread,'form','')
+    const body=add(add(form,'label','Message'),'textarea','')
+    body.required=true;body.maxLength=600
+    add(form,'button','Send message')
+    form.onsubmit=action(async()=>{
+     await request(path,'POST',{body:body.value})
+     await load()
+     return 'Message saved.'
+    })
+    add(thread,'h2','Meetings · India time')
+    if(!data.slots.length)add(thread,'p','No upcoming appointments.')
+    for(const slot of data.slots){
+     const when=new Date(slot.starts).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',dateStyle:'medium',timeStyle:'short'})
+     add(thread,'p',slot.display_name+' · '+when+' · '+(slot.booked?'Booked':'Available'))
+     if(!slot.booked&&isParent){
+      const button=add(thread,'button','Book '+when)
+      button.onclick=action(async()=>{
+       await request(path+'/slots/'+slot.id,'POST',{})
+       await load()
+       return 'Appointment booked.'
+      })
+     }
+    }
+    if(!isParent){
+     const offer=add(thread,'form','')
+     const slot=add(add(offer,'label','Start time · 15-minute appointment'),'input','')
+     slot.type='datetime-local';slot.step=900;slot.required=true
+     add(offer,'button','Offer appointment')
+     offer.onsubmit=action(async()=>{
+      await request(path+'/slots','POST',{starts:slot.value})
+      await load()
+      return 'Appointment offered.'
+     })
+    }
+    add(thread,'button','Refresh conversation').onclick=action(load)
+   }
+   const update=()=>load().catch(()=>{thread.textContent='Reopen to retry.'})
+   panel.ontoggle=update
+   picker.addEventListener('change',update)
+   classroom.addEventListener('refresh',update)
   }
   await loadClass()
   window.startPilotAssistant()
