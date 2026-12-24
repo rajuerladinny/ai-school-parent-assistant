@@ -153,6 +153,64 @@
     catch{return 'Use a supported desktop browser to test notifications.'}
    })
   }
+  const classroom=$('classBox'), picker=$('classStudent'), isParent=role==='parent'
+  const baseUrl='/api/pilot/'
+  async function loadClass(){
+   const data=await request(baseUrl+'classroom')
+   const selected=picker.value
+   picker.replaceChildren()
+   for(const s of data.students)add(picker,'option',s.name+' · '+s.section+' · #'+s.id).value=s.id
+   if(data.students.some(s=>String(s.id)===selected))picker.value=selected
+   $('register').hidden=!picker.value
+   const absent=data.attendance.filter(a=>a.day===data.today&&a.status==='Absent')
+   classroom.querySelector('summary').textContent='Attendance and homework'+(absent.length?' · '+absent.length+' absent today':'')
+   $('classInfo').textContent=picker.value?'School date · '+data.today+' · India':'No linked students.'
+   classroom.hidden=false
+   for(const id of ['attendance','assignment']){
+    $(id).hidden=isParent
+    $(id).elements.day.value=data.today
+   }
+   $('attendance').elements.day.max=data.today
+   $('assignment').elements.day.min=data.today
+   function renderClass(){
+    const match=r=>String(r.child)===picker.value
+    const days=data.attendance.filter(match), work=data.homework.filter(match)
+    $('history').replaceChildren()
+    $('workList').replaceChildren()
+    if(!days.length)add($('history'),'p','No attendance recorded in the last 31 days.')
+    for(const record of days)add($('history'),'p',record.day+' · '+record.status)
+    if(!work.length)add($('workList'),'p','No homework assigned.')
+    for(const t of work){
+     const card=add($('workList'),'article','')
+     add(card,'strong','Due '+t.due)
+     add(card,'p',t.assignment)
+     if(t.submission)add(card,'p','Submitted · '+t.submission)
+     if(t.feedback)add(card,'p','Reviewed · '+t.feedback)
+     if(t.feedback||isParent===Boolean(t.submission))continue
+     const form=add(card,'form','')
+     const input=add(add(form,'label',isParent?'Answer':'Feedback'),'textarea','')
+     input.required=true
+     input.maxLength=1000
+     add(form,'button',isParent?'Submit homework':'Send feedback')
+     form.onsubmit=action(async()=>{
+      await request(baseUrl+'homework/'+t.id,'POST',{text:input.value})
+      await loadClass()
+      return 'Saved.'
+     })
+    }
+   }
+   picker.onchange=()=>{$('assignment').reset();$('assignment').elements.day.value=data.today;$('attendance').reset();$('attendance').elements.day.value=data.today;renderClass()}
+   renderClass()
+  }
+  for(const [form,route] of [['attendance','attendance'],['assignment','homework']]){
+   $(form).onsubmit=action(async()=>{
+    await request(baseUrl+route,'POST',{...fields(form),child:Number(picker.value)})
+    $(form).reset()
+    await loadClass()
+    return 'Saved.'
+   })
+  }
+  await loadClass()
   window.startPilotAssistant()
  }
 })()

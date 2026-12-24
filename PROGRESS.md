@@ -137,3 +137,11 @@ Admin setup supports the display name, three built-in logo choices and section s
 ## M33 · 24 December 2026
 
 Paste a selection from Excel or choose a UTF-8 CSV. Direct workbook uploads are excluded. New accounts use a separate flow from existing links and receive single-use codes shown to the administrator. The integration test verified siblings, repeated imports, staff restrictions, two schools and redemption against a disposable database. No invitations sent.
+
+## M34 · 24 December 2026
+
+The pilot register records Present, Absent or Late for a linked child. Families see an in-app absence count for today and the last 31 days of marks. No external alerts. Restricted PostgreSQL tests covered corrections, class assignments and unrelated schools.
+
+## M35 · 24 December 2026
+
+Per-student assignments accept one text response and one staff review. The integration test checked access, repeat submissions and visibility. Browser tests use fictional students only. Install pilot/classroom.sql before enabling this version.

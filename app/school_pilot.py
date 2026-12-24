@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field, SecretStr
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from . import auth, circulars, database_config, demo, main, pilot_roster, staff_auth
-from . import pilot_setup_ui
+from . import pilot_setup_ui, classroom
 from .pilot_limits import PreviewLimit
 
 
@@ -158,6 +158,9 @@ def identity(c, authorization):
         if exc.status_code != 401:
             raise
     return staff_auth.principal(c, authorization)
+
+
+classroom.register(app, main.db, identity)
 
 
 @app.get("/api/pilot/session")

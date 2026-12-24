@@ -18,6 +18,23 @@ header svg{flex:none}
 <label>Choose password<input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></label>
 <button>Set password</button></form></details>
 <div id="teacherBox" hidden></div>
+<details id="classBox" hidden><summary>Attendance and homework</summary>
+<p id="classInfo"></p>
+<label>Student<select id="classStudent"></select></label>
+<section id="register">
+<h2>Attendance</h2>
+<form id="attendance" hidden>
+<label>School day<input type="date" name="day" required></label>
+<label>Status<select name="status"><option>Present</option><option>Absent</option><option>Late</option></select></label>
+<button>Save attendance</button></form>
+<div id="history"></div>
+<h2>Homework</h2>
+<form id="assignment" hidden>
+<label>Due date<input type="date" name="day" required></label>
+<label>Instructions<textarea name="assignment" required maxlength="500"></textarea></label>
+<button>Assign homework</button></form>
+<div id="workList"></div></section>
+</details>
 <details id="setupBox" hidden><summary>Set up your school</summary>
 <form id="schoolSetup">
 <h2>School identity</h2>
