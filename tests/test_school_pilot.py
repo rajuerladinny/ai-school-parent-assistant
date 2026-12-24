@@ -27,6 +27,7 @@ def school(postgres_empty_database, postgres_runtime_login, monkeypatch):
             c.execute(Path("pilot/audit.sql").read_text())
             c.execute(Path("pilot/setup.sql").read_text().replace("school_pilot_runtime", role))
             c.execute(Path("pilot/enrol.sql").read_text().replace("school_pilot_runtime", role))
+            c.execute(Path("pilot/classroom.sql").read_text().replace("school_pilot_runtime", role))
             c.execute(Path("pilot/grants.sql").read_text().replace("school_pilot_runtime", role))
         monkeypatch.setenv("SCHOOL_POSTGRES_DSN", owner)
         with pytest.raises(RuntimeError, match="restricted"):
@@ -203,6 +204,16 @@ def test_walk(school,width):
             login("teacher")
             expect(page.locator("#teacherBox")).to_contain_text("5A")
             shot("Teacher")
+            page.click("#classBox summary")
+            page.select_option("#attendance select","Absent")
+            page.click("#attendance button")
+            expect(page.locator("#history")).to_contain_text("Absent")
+            page.fill("#assignment textarea","Draw a seedling")
+            page.click("#assignment button")
+            expect(page.locator("#workList")).to_contain_text("Draw a seedling")
+            page.locator("#classBox").scroll_into_view_if_needed()
+            shot("Attendance")
+            page.click("#classBox summary")
             page.fill("#upload textarea","Garden club\nBring a seed packet")
             page.click("#upload button")
             page.fill("#draft [name=section]","5A")
@@ -239,6 +250,15 @@ def test_walk(school,width):
             login("family")
             expect(page.locator("#cards")).to_contain_text("Garden club")
             shot("Family")
+            expect(page.locator("#classBox summary")).to_contain_text("absent today")
+            page.click("#classBox summary")
+            page.select_option("#classStudent",index=1)
+            expect(page.locator("#workList")).to_contain_text("Draw a seedling")
+            page.fill("#workList textarea","My drawing shows the roots.")
+            page.click("#workList button")
+            expect(page.locator("#workList")).to_contain_text("Submitted")
+            shot("Homework")
+            page.click("#classBox summary")
             page.click("#askFloat")
             page.click('#aiPrompts button:has-text("Summarise")')
             expect(page.locator(".reply").last).to_contain_text("Garden club")
@@ -351,3 +371,36 @@ def test_bulk_families(school):
         assert len(board["children"])==2
         east=sign_in(client,"staff/eastadmin",other["staff/eastadmin"],"east")
         assert submit(data,False,east).status_code==200
+
+
+def test_classroom(school):
+    codes, other = bootstrap(school)
+    with TestClient(school_pilot.app) as client:
+        teacher,parent,second=[sign_in(client,n,codes[n]) for n in ("staff/teacher","parent/family","parent/second")]
+        east=sign_in(client,"staff/eastadmin",other["staff/eastadmin"],"east")
+        base="/api/pilot/"
+        def view(who):
+            return client.get(base+"classroom",headers=who).json()
+        def post(who,route,**data):
+            return client.post(base+route,headers=who,json=data)
+        board=view(teacher)
+        assert len(board["students"])==1
+        child=board["students"][0]["id"]
+        day=board["today"]
+        args=dict(child=child,day=day)
+        for who in (east, parent):
+            assert post(who,"attendance",**args,status="Present").status_code in (403,404)
+        assert post(teacher,"attendance",child=view(second)["students"][0]["id"],day=day,status="Late").status_code==404
+        assert post(teacher,"attendance",**args,status="Absent").status_code==200
+        assert view(parent)["attendance"][0]["status"]=="Absent"
+        assert post(teacher,"attendance",**args,status="Late").status_code==200
+        assert len(view(parent)["attendance"])==1
+        route="homework/"+str(post(teacher,"homework",**args,assignment="Read").json()["id"])
+        for who in (east,second,teacher):
+            assert post(who,route,text="Wrong").status_code==404
+        assert post(parent,route,text="Done").status_code==200
+        assert post(parent,route,text="Again").status_code==404
+        assert post(teacher,route,text="Great").status_code==200
+        assert view(parent)["homework"][0]["feedback"]=="Great"
+        for who in (east,second):
+            assert not view(who)["homework"] and not view(who)["attendance"]
