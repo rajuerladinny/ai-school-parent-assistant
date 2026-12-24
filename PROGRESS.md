@@ -153,3 +153,11 @@ Parent-only weekly review shows assessment dates, score differences and a local 
 ## M38 · 24 December 2026
 
 A family and its assigned teaching team share the latest 50 in-app messages for a child. A teacher offers a 15-minute appointment in India time. Only the linked family can book. Tested cross-class and cross-school denial and duplicate reservation handling. No external calendar or message is sent.
+
+## M39 · 24 December 2026
+
+Channel-specific previews do not include student details. Rehearsed a successful email and an uncertain WhatsApp outcome using an injected fake provider. The second pass produced no duplicate delivery. No external traffic, background push service or verified recipient directory. Real provider activation remains pending.
+
+## M40 · 24 December 2026
+
+Pilot readiness checks cover every new table and required enrolment functions. On a disposable PostgreSQL cluster the restore test found all six new tables. Two focused restore and delivery tests passed. The pilot remains fictional. School approval, signed-off retention periods, real provider checks and an operational recovery drill remain open.

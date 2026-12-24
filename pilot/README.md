@@ -27,3 +27,13 @@ python -m scripts.pilot_setup sunrise ./private-replacement.json --recover paren
 ## Before enrolling a real class
 
 Obtain school authorization, define guardian verification and appropriate consent, review data processing and retention, agree on removal and incident procedures, and test audit access, backups, restore and revocation with the school. Complete production infrastructure checks, malware scanning, monitoring, identity lifecycle and privacy review. Verify delivery consent and provider configuration independently for each outbound channel. The existing production gate remains in force. No real-class enrolment is approved by this release.
+
+## Phase 4 rehearsal
+
+On an existing M30 installation apply setup.sql, enrol.sql, classroom.sql, learning.sql and contact.sql in order, once, as the operator. Back up before applying. Start the new build only after the migration transaction succeeds. Probe /api/ready before opening access. On failure route back to the previous build and preserve the additive tables.
+
+Use an Excel selection with a header or a UTF-8 CSV. Each parent username must be new for the new-family import. Keep codes out of screenshots. The administrator chooses a built-in emblem. Families can submit text homework and save study plans. All teachers assigned to the class can read its family conversations. Do not enter personal information.
+
+Keep email and WhatsApp in preview mode. No remote push worker is installed. Rehearse uncertain sends with a fake provider only. Before enabling real deliveries, verify recipient ownership, consent, provider configuration and an opt-out path. Reconcile ambiguous outcomes before deciding whether to retry.
+
+Before using real records, agree retention windows for attendance, messages, homework and backups with the school. Test school-specific export and erasure, including restored backups. Disable real onboarding until this review and an operational recovery exercise are complete.

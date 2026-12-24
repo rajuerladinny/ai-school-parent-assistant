@@ -143,6 +143,7 @@
    preview.onclick=action(async()=>{
     const plan=await request('/api/pilot/notifications')
     summary.textContent='Tomorrow · '+plan.circulars.length+' circulars · '+plan.hour+':00 IST · '+(plan.channels.join(', ')||'No channels selected')+' · Preview only. Nothing sent.'
+    for(const item of plan.previews)add(summary,'span',' · '+item.channel+' · '+(item.status==='preview'?item.message:item.status))
    })
    const check=add($('reminders'),'button','Test browser notification')
    check.type='button'
