@@ -105,3 +105,7 @@ M41 early warnings, M42 practice worksheets, M43 guided tutoring, M44 bus update
 M45 fees and reminders, M46 English, Hindi, Telugu and Kannada, M47 lesson planning,
 M48 parent engagement, M49 management analytics and M50 Android readiness.
 Use only synthetic records until a school confirms participation. No paid provider or real outbound messages.
+
+### Pilot boundaries after M50
+
+The test release uses local calculations, lesson templates and guided maths exercises. School staff enter transport status and outstanding balances manually. Confirm a school, agree data and notification policies, validate transport and payment integrations, and complete physical Android testing before a real rollout. See PROGRESS.md for checks and exclusions.

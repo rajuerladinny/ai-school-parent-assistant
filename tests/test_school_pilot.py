@@ -207,6 +207,12 @@ def test_walk(school,width):
             login("teacher")
             expect(page.locator("#teacherBox")).to_contain_text("5A")
             shot("Teacher")
+            page.click("#lesson summary")
+            page.fill("#lesson input","Explore a plant life cycle")
+            page.click("#lesson form button")
+            expect(page.locator("#lesson")).to_contain_text("Exit ticket")
+            shot("Lesson")
+            page.click("#lesson summary")
             page.click("#classBox > summary")
             page.select_option("#attendance select","Absent")
             page.click("#attendance button")
@@ -315,6 +321,9 @@ def test_walk(school,width):
             login("director")
             expect(page.locator("#cards")).to_contain_text("1 of 1 acknowledged")
             shot("Receipt")
+            page.click("#overview summary")
+            expect(page.locator("#overview")).to_contain_text("Acknowledged · 1 of 1")
+            shot("Overview")
             assert not errors,errors
             browser.close()
         finally:
@@ -542,6 +551,10 @@ def test_school_services(school):
             assert client.put(target,headers=who,json=fees).status_code in (403,404)
         for body in (bus,fees):
             assert client.put(target,headers=admin,json=body).status_code==200
+        overview="/api/pilot/overview"
+        for who in (parent,teacher):
+            assert client.get(overview,headers=who).status_code==403
+        assert client.get(overview,headers=admin).json()["families"]==2
         item=client.get(url,headers=parent).json()["items"][0]
         assert item["stop"]=="Park" and item["amount"]==1200
         for who in (second,east):

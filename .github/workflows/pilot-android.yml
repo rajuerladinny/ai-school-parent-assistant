@@ -1,0 +1,33 @@
+name: Android pilot
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ['android/**', '.github/workflows/pilot-android.yml']
+  push:
+    branches: [main]
+    paths: ['android/**', '.github/workflows/pilot-android.yml']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build with Gradle 8.11.1
+        run: |
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          mkdir "$RUNNER_TEMP/launcher"
+          cd "$RUNNER_TEMP/launcher"
+          touch settings.gradle
+          gradle --no-daemon wrapper --gradle-version 8.11.1
+          ./gradlew --no-daemon -p "$GITHUB_WORKSPACE/android" :app:assembleDebug :app:bundleRelease :app:lintDebug
+      - name: Check debug signature
+        run: '"$ANDROID_HOME/build-tools/35.0.0/apksigner" verify android/app/build/outputs/apk/debug/app-debug.apk'
+      - name: Verify unsigned release output
+        run: |
+          test -s android/app/build/outputs/bundle/release/app-release.aab
+          unzip -tq android/app/build/outputs/bundle/release/app-release.aab

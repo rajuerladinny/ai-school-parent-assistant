@@ -169,3 +169,13 @@ The weekly review flags a negative trend and a declining latest score after thre
 ## M44–M46 · 24 December 2026
 
 Admins post a family-specific bus stage and current fee balance. Families can refresh and see the update timestamp and due status. No GPS feed, transactions or external alerts. Attendance and due-homework prompts support English, Hindi, Telugu and Kannada. Free-form translation is outside scope. The test checks a Telugu response and another school and family.
+
+## M47–M49 · 24 December 2026
+
+Teachers can generate a timed lesson outline from a learning goal and copy it to the review form. The template never publishes directly. The administrator overview separates seven-day circular opening and acknowledgement counts from all-time homework submissions, today's attendance and upcoming appointments. Counts refer to linked student profiles and families. Test the approval path and overview with the PostgreSQL Chromium job.
+
+## M50 · Android rehearsal
+
+The Android WebView client loads only the fictional pilot origin. The Android workflow builds a test APK, checks its debug signature and lints the app. The release bundle has no store signature. See android/README.md for device acceptance and remaining limitations. No Play Store submission.
+
+Final local Python regression including PostgreSQL and Chromium at both viewport sizes passed 269 tests. The 13 tests requiring Chroma were skipped locally and run in the separate vector workflow. The repository action allowlist excludes artifact uploads. Android CI checks the debug signature and bundle integrity on the runner without publishing binaries.
