@@ -30,6 +30,7 @@ def school(postgres_empty_database, postgres_runtime_login, monkeypatch):
             c.execute(Path("pilot/classroom.sql").read_text().replace("school_pilot_runtime", role))
             c.execute(Path("pilot/learning.sql").read_text().replace("school_pilot_runtime", role))
             c.execute(Path("pilot/contact.sql").read_text().replace("school_pilot_runtime", role))
+            c.execute(Path("pilot/services.sql").read_text().replace("school_pilot_runtime", role))
             c.execute(Path("pilot/grants.sql").read_text().replace("school_pilot_runtime", role))
         monkeypatch.setenv("SCHOOL_POSTGRES_DSN", owner)
         with pytest.raises(RuntimeError, match="restricted"):
@@ -228,6 +229,14 @@ def test_walk(school,width):
             expect(page.locator("#cards")).not_to_contain_text("Garden club")
             login("director")
             shot("Admin")
+            page.click("#classBox > summary")
+            page.click("#services summary")
+            page.fill("#services [name=route]","School bus 5")
+            page.fill("#services [name=stop]","Park")
+            page.click('#services button:has-text("Update bus")')
+            expect(page.locator("#services strong")).to_contain_text("Park")
+            shot("Services")
+            page.click("#classBox > summary")
             page.click("#setupBox summary")
             page.fill("#schoolSetup [name=sections]","5A, 2B")
             page.select_option("#schoolSetup [name=emblem]","Sun")
@@ -260,12 +269,23 @@ def test_walk(school,width):
             page.click("#workList button")
             expect(page.locator("#workList")).to_contain_text("Submitted")
             shot("Homework")
-            page.click("#weekly summary")
-            page.fill("#weekly input:first-of-type >> nth=0","Plant roots")
-            page.click("#weekly button")
+            page.click("#weekly > summary")
+            page.fill("#studyFocus","Plant roots")
+            page.click("#savePlan")
             expect(page.locator("#weekly")).to_contain_text("Your study plan")
             shot("Plan")
-            page.click("#weekly summary")
+            page.click("#practice summary")
+            expect(page.locator("#practice article")).to_have_count(5)
+            question=page.locator("#practice article").first
+            question.locator('button:has-text("Hint")').click()
+            expect(question).to_contain_text("Split the total")
+            import re
+            divisor,total=map(int,re.search(r"1/(\d+) of (\d+)",question.inner_text()).groups())
+            question.locator("input").fill(str(total//divisor))
+            question.locator('button:has-text("Check answer")').click()
+            expect(question).to_contain_text("Correct")
+            shot("Worksheet")
+            page.click("#weekly > summary")
             page.click("#team summary")
             page.fill("#team textarea","Can we discuss the garden project?")
             page.click('#team button:has-text("Send message")')
@@ -276,6 +296,10 @@ def test_walk(school,width):
             page.click('#aiPrompts button:has-text("Summarise")')
             expect(page.locator(".reply").last).to_contain_text("Garden club")
             shot("Assistant")
+            page.select_option("#aiLang","te-IN")
+            page.click('#aiPrompts button:has-text("నేటి హాజరు")')
+            expect(page.locator(".reply").last).to_contain_text("గైర్హాజరు")
+            shot("Telugu")
             page.click("#aiClose")
             page.locator("#cards input[type=checkbox]").first.check()
             page.click('#cards button:has-text("Save checklist")')
@@ -318,7 +342,7 @@ def test_rehearsal_and_restore(school):
         counts=verify(school,copy)
         assert counts['family_children']==counts['circular_receipts']==20
         with psycopg.connect(copy) as c:
-            for relation in ("profiles","attendance","homework","plans","contact","meetings"):
+            for relation in ("profiles","attendance","homework","plans","contact","meetings","services"):
                 assert c.execute("SELECT to_regclass(%s)",("pilot."+relation,)).fetchone()[0]
             assert c.execute("SELECT count(*) FROM pilot.assignments").fetchone()[0]==2
             assert c.execute("SELECT count(*) FROM pilot.invites").fetchone()[0]==0
@@ -502,3 +526,23 @@ def test_notification_rehearsal(school,monkeypatch):
         assert result["accepted"]==result["uncertain"]==1
         sender.run(school_pilot.main.db,now,directory,fake)
         assert calls==["email","whatsapp"]
+
+
+def test_school_services(school):
+    codes,other=bootstrap(school)
+    with TestClient(school_pilot.app) as client:
+        teacher,parent,second,admin=[sign_in(client,n,codes[n]) for n in ("staff/teacher","parent/family","parent/second","staff/director")]
+        east=sign_in(client,"staff/eastadmin",other["staff/eastadmin"],"east")
+        child=client.get("/api/pilot/classroom",headers=teacher).json()["students"][0]["id"]
+        url="/api/pilot/services"
+        target=url+"/"+str(child)
+        bus=dict(route="Garden",stop="Park",stage="Approaching")
+        fees=dict(reference="Term one",amount=1200,due="2026-12-31")
+        for who in (teacher,parent,second,east):
+            assert client.put(target,headers=who,json=fees).status_code in (403,404)
+        for body in (bus,fees):
+            assert client.put(target,headers=admin,json=body).status_code==200
+        item=client.get(url,headers=parent).json()["items"][0]
+        assert item["stop"]=="Park" and item["amount"]==1200
+        for who in (second,east):
+            assert client.get(url,headers=who).json()["items"]==[]
