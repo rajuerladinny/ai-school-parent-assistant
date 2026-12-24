@@ -16,12 +16,10 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
       - name: Build with Gradle 8.11.1
         run: |
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
           mkdir "$RUNNER_TEMP/launcher"
           cd "$RUNNER_TEMP/launcher"
           touch settings.gradle
@@ -29,11 +27,7 @@ jobs:
           ./gradlew --no-daemon -p "$GITHUB_WORKSPACE/android" :app:assembleDebug :app:bundleRelease :app:lintDebug
       - name: Check debug signature
         run: '"$ANDROID_HOME/build-tools/35.0.0/apksigner" verify android/app/build/outputs/apk/debug/app-debug.apk'
-      - uses: actions/upload-artifact@v4
-        with:
-          name: school-pilot-android
-          retention-days: 7
-          path: |
-            android/app/build/outputs/apk/debug/app-debug.apk
-            android/app/build/outputs/bundle/release/app-release.aab
-          if-no-files-found: error
+      - name: Verify unsigned release output
+        run: |
+          test -s android/app/build/outputs/bundle/release/app-release.aab
+          unzip -tq android/app/build/outputs/bundle/release/app-release.aab

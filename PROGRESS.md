@@ -177,3 +177,5 @@ Teachers can generate a timed lesson outline from a learning goal and copy it to
 ## M50 · Android rehearsal
 
 The Android WebView client loads only the fictional pilot origin. The Android workflow builds a test APK, checks its debug signature and lints the app. The release bundle has no store signature. See android/README.md for device acceptance and remaining limitations. No Play Store submission.
+
+Final local Python regression including PostgreSQL and Chromium at both viewport sizes passed 269 tests. The 13 tests requiring Chroma were skipped locally and run in the separate vector workflow. The repository action allowlist excludes artifact uploads. Android CI checks the debug signature and bundle integrity on the runner without publishing binaries.
