@@ -15,17 +15,33 @@ _collection = None
 _last_fingerprint = None
 
 def _window(text: str, chunk_size: int, overlap: int) -> list[str]:
-    """Fixed-size character windows with overlap, for text with no usable structure."""
+    """Overlap whole words where possible, hard-splitting only oversized tokens."""
+    overlap = max(0, overlap)
     chunks = []
     start = 0
     while start < len(text):
         end = min(len(text), start + chunk_size)
+        if end < len(text):
+            boundary = text.rfind(" ", start + 1, end + 1)
+            if boundary != -1:
+                end = boundary
         chunk = text[start:end].strip()
         if chunk:
             chunks.append(chunk)
         if end == len(text):
             break
-        start = max(start + 1, end - overlap)
+        if text[end] != " ":
+            # No word boundary in this window, e.g. a long URL.
+            start = max(start + 1, end - overlap)
+            continue
+
+        # Keep only complete words from the overlap. Drop it if the next
+        # word would no longer fit, to avoid emitting an overlap-only chunk.
+        restart = text.find(" ", max(start, end - overlap - 1), end + 1) + 1
+        next_end = text.find(" ", end + 1)
+        if next_end == -1:
+            next_end = len(text)
+        start = restart if next_end - restart <= chunk_size else end + 1
     return chunks
 
 
@@ -82,15 +98,19 @@ def _sections(text: str) -> list[tuple[str, list[str]]]:
 def chunk_text(text: str, chunk_size: int = 900, overlap: int = 120) -> list[str]:
     """Split a document into retrieval chunks that follow its sections.
 
-    Each chunk holds one section (or part of a long one) and starts with that
-    section's heading as a "## " line, so a chunk is about one topic and its
-    embedding matches questions about that topic. Long paragraphs are split at
-    sentence boundaries; text without structure falls back to overlapping windows.
+    Repeat the section heading as a "## " line unless it would take up more
+    than half the window and push the section over the limit. Split long
+    paragraphs at sentences and long sentences at word boundaries when possible.
     """
     chunks = []
     for heading, paragraphs in _sections(text):
         prefix = f"## {heading}\n" if heading else ""
-        room = max(chunk_size - len(prefix), chunk_size // 2)
+        if len(prefix) > chunk_size // 2 and len(prefix) + len("\n".join(paragraphs)) > chunk_size:
+            # A long heading would crowd out the body. Split it as text once
+            # instead of repeating an oversized prefix on every chunk.
+            paragraphs = [heading, *paragraphs]
+            prefix = ""
+        room = chunk_size - len(prefix)
         pieces = []
         for para in paragraphs:
             if len(para) <= room:
