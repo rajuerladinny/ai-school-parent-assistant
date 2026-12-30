@@ -47,6 +47,37 @@ def test_long_sections_split_at_sentences_and_keep_their_heading():
     assert all(c.rstrip().endswith(".") for c in chunks)
 
 
+def test_long_sentence_overlaps_on_whole_words_under_its_heading():
+    text = "## Bus\nCollect tickets from the office before boarding the afternoon bus."
+    chunks = rag.chunk_text(text, chunk_size=38, overlap=7)
+    assert chunks == [
+        "## Bus\nCollect tickets from the office",
+        "## Bus\noffice before boarding the",
+        "## Bus\nthe afternoon bus.",
+    ]
+
+
+def test_long_heading_does_not_push_a_chunk_over_the_limit():
+    heading = "Information for families travelling to the autumn tournament by train"
+    body = "Bring the signed form."
+    chunks = rag.chunk_text(f"## {heading}\n{body}", chunk_size=48, overlap=0)
+    assert all(len(chunk) <= 48 for chunk in chunks)
+    assert " ".join(chunks).split() == (heading + " " + body).split()
+
+
+def test_overlap_leaves_room_for_the_next_word():
+    text = "## Bus\nStop near home transportation"
+    assert rag.chunk_text(text, chunk_size=21, overlap=3) == [
+        "## Bus\nStop near home",
+        "## Bus\ntransportation",
+    ]
+
+
+def test_single_oversized_word_still_makes_progress():
+    chunks = rag.chunk_text("## Bus\n" + "x" * 70, chunk_size=32, overlap=0)
+    assert chunks == ["## Bus\n" + "x" * n for n in (25, 25, 20)]
+
+
 def test_extractive_answer_quotes_the_top_section_whole(monkeypatch):
     monkeypatch.setattr(rag, "_load", lambda: False)
     passages = [{"text": c} for c in rag.chunk_text(HANDBOOK)]
